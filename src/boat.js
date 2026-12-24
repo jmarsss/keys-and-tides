@@ -65,7 +65,8 @@ export class Boat {
   sway(dt) {
     if (dt <= 0) return; const inv = this.iqs ||= new THREE.Quaternion(), a = this.sa ||= v3(); inv.copy(this.q).invert(); a.copy(this.vel).sub(this.lv).divideScalar(dt); this.lv.copy(this.vel); a.y += G; a.applyQuaternion(inv); a.y -= G; a.clampLength(0, 30); a.copy(this.shake.lerp(a, 1 - Math.exp(-dt * 22)));      // jolts only, without the fine tremble
     const wx = (this.w.x - this.lw.x) / dt, wz = (this.w.z - this.lw.z) / dt; this.lw.copy(this.w); const h = Math.min(dt, .033), n = 3, wind = clamp(this.speed || 0, 0, 60);
-    const go = (s, k, c, lim, up, gain) => { const fx = clamp(-a.x * gain - clamp(wz, -20, 20) * up * gain * -1, -40, 40) , fz = clamp(-a.z * gain + clamp(wx, -20, 20) * up * gain * -1 - a.y * gain * .35, -40, 40) + wind * gain * .10;
+    const W = (this.wl ||= v3()).set(0, 0, 0); if (this.wind) W.copy(this.wind).applyQuaternion(inv);
+    const go = (s, k, c, lim, up, gain) => { const fx = clamp(-a.x * gain - clamp(wz, -20, 20) * up * gain * -1, -40, 40) + W.x * gain * .8, fz = clamp(-a.z * gain + clamp(wx, -20, 20) * up * gain * -1 - a.y * gain * .35, -40, 40) + wind * gain * .10 + W.z * gain * .8;
       for (let i = 0; i < n; i++) { s.vx += (fx - k * s.x - c * s.vx) * h / n; s.vz += (fz - k * s.z - c * s.vz) * h / n; s.x = clamp(s.x + s.vx * h / n, -lim, lim); s.z = clamp(s.z + s.vz * h / n, -lim, lim); } };
     const S = this.springs, U = this.bend; go(S.rodL, 230, 7, .16, 1.2, 1.0); go(S.rodR, 245, 7, .16, 1.2, 1.0); go(S.ant, 260, 7, .13, 1.2, 1.0); this.swing(dt, a);
     U.uRodL.value.set(S.rodL.x, S.rodL.z); U.uRodR.value.set(S.rodR.x, S.rodR.z); U.uAnt.value.set(S.ant.x, S.ant.z);
@@ -149,7 +150,7 @@ export class Boat {
       F.addScaledVector(right, clamp(-vel.dot(right) * K.grip * Vf, -9500, 9500) * g); Tq.y -= w.y * K.damp * Vf * g;
     }
     if (this.shore) this.touchLand(F, Tq, ahead);
-    F.addScaledVector(vel, -1.15 * vel.length());                       // air drag
+    const air = Boat.e1.copy(vel); if (this.wind) air.addScaledVector(this.wind, -1.4); air.y = vel.y; F.addScaledVector(air, -1.15 * air.length());                       // air drag
     vel.addScaledVector(F, h / MASS);
     const iq = Boat.iq.copy(q).conjugate(); Tq.applyQuaternion(iq); w.applyQuaternion(iq);
     const I = INERTIA, L = Boat.e1.set(w.x * I.x, w.y * I.y, w.z * I.z); Tq.sub(Boat.e2.crossVectors(w, L));

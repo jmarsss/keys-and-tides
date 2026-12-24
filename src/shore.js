@@ -35,7 +35,7 @@ function depthAt(x, z) {
 export const PER = 4.8;                                                          // seconds between waves
 export const SURF_H = [0, .045, .15, .27, .55, 1.45];                              // height offshore, for each water condition
 export const LAND = `
-  uniform float uSurf; uniform vec3 uSea;                               // uSea: how much deeper than the map the open water is, its bumps, and how deep the wave troughs reach
+  uniform float uRain; uniform float uSurf; uniform vec3 uSea;                               // uSea: how much deeper than the map the open water is, its bumps, and how deep the wave troughs reach
   uniform sampler2D tLand; uniform highp sampler2D tShade; uniform vec3 uLand; uniform mat4 uShadeM;
   vec4 land(vec2 p){ vec2 u = clamp((p-uLand.xy)/uLand.z+.5,.0005,.9995); return textureLod(tLand, vec2(u.x,u.y*2./3.), 0.); }   // height, weight, mangrove, plants
   float deepMap(vec2 p){ vec2 u = clamp((p-vec2(${DX}.,${DZ}.))/${DSIZE}.+.5,.001,.999); return textureLod(tLand, vec2(u.x*.5,(2.+u.y)/3.), 0.).r; }      // the wide depth map, kept in the last third of the same picture
@@ -101,10 +101,10 @@ export class Shore {
     this.r = renderer; this.group = new THREE.Group(); const D = this.data = data;
     const t = new THREE.DataTexture(D, N, N + DN, THREE.RGBAFormat, THREE.FloatType); t.minFilter = t.magFilter = THREE.LinearFilter; t.needsUpdate = true;
     const rt = this.rt = new THREE.WebGLRenderTarget(2048, 4096, { depthTexture: new THREE.DepthTexture(2048, 4096, THREE.UnsignedIntType) });
-    const w = water.uniforms, U = this.uniforms = { uSurf: { value: SURF_H[2] }, uSea: { value: new THREE.Vector3(1, .3, 0) }, tLand: { value: t }, uLand: { value: new THREE.Vector3(CX, CZ, SIZE) }, tShade: { value: rt.depthTexture }, uShadeM: { value: new THREE.Matrix4() } };
+    const w = water.uniforms, U = this.uniforms = { uSurf: { value: SURF_H[2] }, uRain: { value: 0 }, uSea: { value: new THREE.Vector3(1, .3, 0) }, tLand: { value: t }, uLand: { value: new THREE.Vector3(CX, CZ, SIZE) }, tShade: { value: rt.depthTexture }, uShadeM: { value: new THREE.Matrix4() } };
     const lit = { ...U, tBed: w.tBed, tSand: w.tSand, uSun: w.uSun, uSunC: w.uSunC, uAmb: w.uAmb, tSky: w.tSky, uTime: w.uTime, uAbs: w.uAbs, uSca: w.uSca, tLeaf: { value: leafT }, tLeafN: { value: leafN }, uUnder: this.under = { value: 0 }, uClip: this.clip = { value: -99 } };
     const HEAD = `uniform vec3 uSun, uSunC, uAmb, uAbs, uSca; uniform float uUnder; uniform samplerCube tSky; uniform sampler2D tBed; uniform float uTime, uClip; varying vec3 vW, vN; ${LAND} ${SAND}
-      vec3 haze(vec3 c){ ${MURK} vec3 V = vW-cameraPosition; float d = length(V); return mix(c, textureLod(tSky, normalize(vec3(V.x,.02*d,V.z)), 3.).rgb, 1.-exp(-pow(d/5200.,1.2))); }`;
+      vec3 haze(vec3 c){ ${MURK} vec3 V = vW-cameraPosition; float d = length(V); return mix(c, textureLod(tSky, normalize(vec3(V.x,.02*d,V.z)), 3.).rgb, 1.-exp(-pow(d/5200.*(1.+9.*uRain),1.2))); }`;
     // ---- beach and ground
     const S = 1, G = SIZE / S - 1, id = new Int32Array((G + 1) * (G + 1)).fill(-1), P = [], tiles = new Map(), TILE = 32, at = (i, j) => { const q = j * (G + 1) + i; if (id[q] < 0) { const x = CX - SIZE / 2 + (i + .5) * S, z = CZ - SIZE / 2 + (j + .5) * S; id[q] = P.length / 3; P.push(x, this.height(x, z), z); } return id[q]; };
     for (let j = 0; j < G; j++) for (let i = 0; i < G; i++) { const x = CX - SIZE / 2 + (i + 1) * S, z = CZ - SIZE / 2 + (j + 1) * S; if (this.height(x, z) < -1.3) continue; const a = at(i, j), b = at(i + 1, j), c = at(i, j + 1), d = at(i + 1, j + 1), k = (j / TILE | 0) * 1000 + (i / TILE | 0); if (!tiles.has(k)) tiles.set(k, []); tiles.get(k).push(a, c, b, b, c, d); }
@@ -143,9 +143,9 @@ export class Shore {
     this.ground = new THREE.Object3D(); this.group.add(this.ground); const shared = new THREE.Float32BufferAttribute(P, 3);
     for (const I of tiles.values()) { const g = new THREE.BufferGeometry(), box = new THREE.Box3(), v = new THREE.Vector3(); g.setAttribute('position', shared); g.setIndex(I); for (const i of I) box.expandByPoint(v.fromBufferAttribute(shared, i)); g.boundingBox = box; g.boundingSphere = box.getBoundingSphere(new THREE.Sphere()); const m = new THREE.Mesh(g, sandMat); m.renderOrder = 1; m.top = box.max.y; this.ground.add(m); }
     // ---- plants and dock, all modelled in Blender (tools/make_shoreline.py)
-    const VS = inst => `attribute vec4 aCol; varying vec4 vC; varying vec3 vW, vN; varying vec2 vU; varying float vT; uniform float uTime;
+    const VS = inst => `attribute vec4 aCol; varying vec4 vC; varying vec3 vW, vN; varying vec2 vU; varying float vT; uniform float uTime, uRain;
       void main(){ mat4 m = modelMatrix${inst ? '*instanceMatrix' : ''}; vec4 w = m*vec4(position,1.); vec2 o0 = m[3].xz; float ph = o0.x*.13+o0.y*.11, gust = .6+.4*sin(uTime*.31+o0.x*.02);
-        w.xz += vec2(.8,-.6)*aCol.a*gust*(.10*sin(uTime*1.15+ph)+.035*sin(uTime*3.7+ph*3.+position.y*2.+position.x)+.06); w.y += aCol.a*.03*sin(uTime*2.6+position.x*2.+position.z*2.3+ph);
+        w.xz += vec2(.8,-.6)*aCol.a*gust*(1.+1.7*uRain)*(.10*sin(uTime*1.15+ph)+.035*sin(uTime*3.7+ph*3.+position.y*2.+position.x)+.06); w.y += aCol.a*.03*sin(uTime*2.6+position.x*2.+position.z*2.3+ph);
         vW = w.xyz; vN = normalize(mat3(m)*normal); vC = aCol; vU = uv; vT = fract(sin(dot(floor(o0*4.),vec2(12.99,78.23)))*43758.5); gl_Position = projectionMatrix*viewMatrix*w; }`;
     // which bits of a leaf picture to keep. Far away the picture blurs, so the edge is moved to keep the plant just as full
     const CUT = `uniform sampler2D tLeaf; varying vec2 vU; float keep(float a){ float more = vU.y < .25 && vU.x < .75 ? -.075 : vU.y > .75 || vU.x > .5 && vU.y > .5 ? .015 : .10; vec2 q = vU*2048., dx = dFdx(q), dy = dFdy(q); return a*(1.+more*max(.5*log2(max(dot(dx,dx),dot(dy,dy))+1e-6),0.)); }`;

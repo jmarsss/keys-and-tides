@@ -42,6 +42,9 @@ const FRAG = `
   vec4 bedL(vec2 u, float k){ return textureLod(tSand,vec3(u.x,1.-u.y,5.),max(gLod-k,0.)); }
   float lin(float z){ return uNF.x*uNF.y/(uNF.y-z*(uNF.y-uNF.x)); }
   float bedY(vec2 p){ vec4 g = land(p); if (g.g > .999) return g.r; return mix(-max(.7, uBed.x*deepMap(p)-uBed.y*(textureLod(tSand,vec3(p.y/93.+.31,1.-(p.x/93.+.31),5.),1.).r-.565)*.6), g.r, g.g); }
+  // rings where raindrops hit: every cell holds one drop at a time, each time in a new spot
+  vec2 rh(vec2 p){ vec3 q = fract(p.xyx*vec3(.1031,.1030,.0973)); q += dot(q,q.yzx+33.33); return fract((q.xx+q.yz)*q.zy); }
+  vec2 ring(vec2 p, float cell, float speed, float px){ vec2 c = floor(p/cell), h = rh(c); float t = uTime*speed+h.x*9., n = floor(t); t -= n; vec2 o = rh(c+n*17.3), d = (p/cell-c-.5-(o-.5)*.5)*cell; float r = length(d)+1e-4, R = t*cell*.34, w = cell*.05+px*.6, x = (r-R)/w; return d/r*x*exp(-x*x)*(1.-t)*(1.-t)*step(o.x*.99,uRain); }
   // is the boat between this point and the light? follows the ray up through slices of the real hull outline
   float shade(vec3 p, vec3 sd, float soft){
     vec3 q = p-uBoat; float reach = 4.5+soft+max(.9-q.y,0.)/max(sd.y,.03); if (dot(q.xz,q.xz) > reach*reach) return 1.;   // too far from the boat to be in its shadow
@@ -84,6 +87,7 @@ const FRAG = `
     vec2 wq = abs(vW.xz-uWakeC); float inW = 1.-smoothstep(${(WAKE_L * .40).toFixed(1)},${(WAKE_L * .49).toFixed(1)},max(wq.x,wq.y)); vec2 wuv = vW.xz/${WAKE_L.toFixed(1)};
     vec4 ws = texture2D(tWakeS,wuv)*inW, wf = max(texture2D(tFoam,wuv),0.)*inW; { vec2 q2 = abs(vW.xz-uFarC); float inF = smoothstep(${(WAKE_L * .37).toFixed(1)},${(WAKE_L * .47).toFixed(1)},max(wq.x,wq.y))*(1.-smoothstep(${(FAR_L * .36).toFixed(1)},${(FAR_L * .46).toFixed(1)},max(q2.x,q2.y))); if (inF > .001) { vec4 fr = texture2D(tFarS,vW.xz/${FAR_L.toFixed(1)}); s.xy += fr.xy*inF; wf.g += max(fr.z,0.)*inF; } } s += ws; s *= max(vDm,.16); float bed0 = bedY(vW.xz), dep = vW.y-bed0; vec4 lg = land(vP); float onLand = lg.g; vec4 sf = vec4(0.);
     if (onLand > .001 && lg.a > -55. && lg.b < .98) { sf = surf(vP,lg,uTime); float e = max(.10,px); vec4 gx = land(vP+vec2(1,0))-lg, gz = land(vP+vec2(0,1))-lg; vec2 dr = vec2(gx.r,gz.r), ds = lg.r > -.02 ? -dr*4. : -vec2(gx.a,gz.a); ds /= max(length(ds),.2); along += ds*max(sf.x,0.)*.9; s.xy += ds*clamp((surf(vP,lg+vec4(dot(dr,ds)*e,0.,0.,lg.r > -.02 ? 0. : -e),uTime).x-sf.x)/e,-1.8,1.8); }   // slope of the beach waves, straight out from the shore
+    if (uRain > .01) { float nr = 1.-smoothstep(7.,26.,dist); if (nr > .01) s.xy += (ring(vP,.23,2.3,px)+ring(mat2(.8,.6,-.6,.8)*vP+3.7,.34,1.9,px)+ring(mat2(.6,-.8,.8,.6)*vP+9.1,.15,2.9,px)*.7)*nr*1.7; lost += uRain*.0055*(1.-.7*nr); }     // too far off to see the rings, they only make the water dull
     float caps = texture2D(tDisp[0],vP/uL[0]+.5/256.).a + texture2D(tDisp[1],vP/uL[1]+.5/256.).a*.8;
     vec3 N = normalize(vec3(-s.x/max(1.+s.z,.35), 1., -s.y/max(1.+s.w,.35)));
     if (dot(N,V) < .02) N = normalize(N + V*(.02-dot(N,V)));
@@ -127,7 +131,7 @@ const FRAG = `
     vec3 fc = mix(vec3(.66,.73,.75),vec3(.90,.92,.92),clamp(wf.r+sf.y*1.3+.35*pa.g,0.,1.))*(uAmb*.95 + uSunC*max(dot(Nf,uSun),0.)*.40*mix(.30,1.,sh) + uSunC*.02)*.84*mix(1.,mix(.66,1.06,pa.r*.5+pb.r*.5),1.-far);
     col = mix(col, fc, foam*.94);
     // aerial haze toward the horizon
-    vec3 hz = textureLod(tSky, normalize(vec3(-V.x,.015,-V.z)), 3.).rgb; col = mix(col, hz, 1.-exp(-pow(dist/9000.,1.35)));
+    vec3 hz = textureLod(tSky, normalize(vec3(-V.x,.015,-V.z)), 3.).rgb; col = mix(col, hz, 1.-exp(-pow(dist/9000.*(1.+15.*uRain),1.35)));
     gl_FragColor = vec4(col,1.+mark);
   }`;
 

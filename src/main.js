@@ -11,7 +11,7 @@ import { Water, WATERS } from './water.js';
 import { Spray } from './spray.js';
 import { Bubbles } from './bubbles.js';
 import { Boat } from './boat.js'; import { EngineSound } from './engine.js';
-import { Shore, SURF_H, KEY, ISLETS } from './shore.js'; import { Fish } from './fish.js'; import { DashCam } from './dashcam.js'; import { Breakers } from './breakers.js';
+import { Shore, SURF_H, KEY, ISLETS } from './shore.js'; import { Fish } from './fish.js'; import { DashCam } from './dashcam.js'; import { Breakers } from './breakers.js'; import { Weather } from './weather.js';
 import { createMenu } from './menu.js';
 
 // film curve applied to each colour on its own, blended with one that protects hue: keeps turquoise rich instead of washing it out
@@ -76,7 +76,7 @@ const reflRT = new THREE.WebGLRenderTarget(4, 4, { ...rtOpt, generateMipmaps: tr
 Object.assign(water.uniforms.tRefl, { value: reflRT.texture }); water.uniforms.tRefr.value = refrRT.texture; water.uniforms.tRefrD.value = refrRT.depthTexture;
 for (const l of water.levels) for (const k of ['tRefl', 'tRefr', 'tRefrD']) l.material.uniforms[k] = water.uniforms[k];
 const breakers = new Breakers(shore, water, ocean, spray, [...KEY, ...ISLETS]);
-water.makeUnder();
+water.makeUnder(); const weather = new Weather(scene, sky, water, ocean, boat, shore);
 const composer = new EffectComposer(renderer, new THREE.WebGLRenderTarget(4, 4, { type: THREE.HalfFloatType, samples: 2, resolveDepthBuffer: false }));
 const bloom = new UnrealBloomPass(new THREE.Vector2(4, 4), .22, .6, 1.6); const bloomSize = bloom.setSize.bind(bloom); bloom.setSize = (w, h) => bloomSize(w / 2, h / 2);   // glow is soft, half size looks the same
 // The glow is added in the final colour pass, not painted onto the full-size picture first: at Retina size that extra repaint is expensive.
@@ -107,14 +107,14 @@ function resize() {
 addEventListener('resize', resize); resize();
 const mir = new THREE.PerspectiveCamera(), clip = new THREE.Plane(), bias = new THREE.Matrix4().set(.5, 0, 0, .5, 0, .5, 0, .5, 0, 0, .5, .5, 0, 0, 0, 1);
 function boatPasses() {
-  const vis = [water.group, sky.dome, spray.mesh, boat.mask]; vis.forEach(o => o.visible = false); renderer.setClearColor(0, 0);
+  const vis = [water.group, sky.dome, spray.mesh, boat.mask]; weather.show(false); vis.forEach(o => o.visible = false); renderer.setClearColor(0, 0);
   shore.submerged(true); boat.detail(2); shore.cull(camera, false, true); fish.group.visible = true; renderer.setRenderTarget(refrRT); renderer.clear(); renderer.render(scene, camera); fish.group.visible = false; shore.submerged(false);   // from above, fish are only ever seen through the water
   boat.detail(1);
   const y = ocean.sample(boat.pos.x, boat.pos.z, 0, [0, 0])[0], up = new THREE.Vector3(0, 1, 0).applyQuaternion(camera.quaternion), look = new THREE.Vector3(0, 0, -1).applyQuaternion(camera.quaternion);
   mir.position.set(camera.position.x, 2 * y - camera.position.y, camera.position.z); mir.up.set(up.x, -up.y, up.z); look.y *= -1; mir.lookAt(look.add(mir.position)); mir.updateMatrixWorld(); mir.projectionMatrix.copy(camera.projectionMatrix); mir.projectionMatrix.elements[8] *= -1; mir.projectionMatrixInverse.copy(mir.projectionMatrix).invert();   // the mirrored picture is flipped left to right, so the menu's sideways shift flips too
   water.uniforms.uReflM.value.copy(bias).multiply(mir.projectionMatrix).multiply(mir.matrixWorldInverse);
   clip.set(new THREE.Vector3(0, 1, 0), -(y - .03)); renderer.clippingPlanes = [clip]; shore.clip.value = y - .03; shore.above(y - .03); renderer.setRenderTarget(reflRT); renderer.clear(); renderer.render(scene, mir); shore.above(-99); shore.clip.value = -99; renderer.clippingPlanes = []; renderer.setRenderTarget(null); boat.detail(0); shore.cull(camera);
-  vis.forEach(o => o.visible = true);
+  vis.forEach(o => o.visible = true); weather.show(true);
 }
 
 // ---- input
@@ -153,6 +153,9 @@ fpsIn.onchange = () => showFps(fpsIn.checked); fpsIn.addEventListener('pointerup
 function countFps(now) { if (fpsOut.hidden) return; fpsN++; if (now - fpsT >= 500) { fpsOut.textContent = Math.round(fpsN * 1000 / (now - fpsT)) + ' fps'; fpsN = 0; fpsT = now; } }
 const dashIn = $('#dashOn'); function setDash(on, tell) { if (on && free.on) setFree(false); dash.set(on); dashIn.checked = on; if (tell) say(on ? 'Dash cam. Press V to go back' : 'Dash cam off'); }
 dashIn.onchange = () => setDash(dashIn.checked, true); dashIn.addEventListener('pointerup', () => setTimeout(() => dashIn.blur()));
+// rain and wind: strong wind on flat water would look wrong, so calm water gets choppy too, and goes back when it clears up
+const rainIn = $('#rainOn'); let calm = -1; function setRain(on, straight) { rainIn.checked = on; weather.set(on, straight); if (on && ocean.state < 3) { calm = ocean.state; setSea(3); } else if (!on) { if (calm >= 0 && ocean.state === 3) setSea(calm); calm = -1; } try { localStorage.setItem('rain', on ? 1 : 0); } catch {} }
+rainIn.onchange = () => setRain(rainIn.checked); rainIn.addEventListener('pointerup', () => setTimeout(() => rainIn.blur()));
 const marksIn = $('#marksOn'); function setMarks(on) { marksIn.checked = on; fish.mark.value = on ? .5 : 0; sharpFish = on; resize(); try { localStorage.setItem('fishMarks', on ? 1 : 0); } catch {} }
 let marksSaved = false; try { marksSaved = localStorage.getItem('fishMarks') === '1'; } catch {} setMarks(marksSaved); marksIn.onchange = () => setMarks(marksIn.checked); marksIn.addEventListener('pointerup', () => setTimeout(() => marksIn.blur()));
 // fish spawner: drops a school in front of the free cam, or just ahead of the boat
@@ -163,7 +166,7 @@ function spawnFish(n = +fishIn.value) {
 }
 fishIn.oninput = () => { fishOut.textContent = fishIn.value; }; fishIn.addEventListener('pointerup', () => fishIn.blur()); $('#fishAdd').onclick = e => { spawnFish(); e.currentTarget.blur(); }; $('#fishClear').onclick = e => { const n = fish.spawned; fish.clear(); say(n ? `Removed ${n} spawned fish` : 'No spawned fish to remove'); e.currentTarget.blur(); };
 const seaBtns = SEA_STATES.map((s, i) => { const b = document.createElement('button'); b.textContent = s.name; b.onclick = () => { setSea(i); b.blur(); }; $('#sea').append(b); return b; });
-function setSea(i) { ocean.setState(i); shore.uniforms.uSurf.value = SURF_H[i]; seaBtns.forEach((b, j) => b.setAttribute('aria-pressed', j === i)); } setSea(2);
+function setSea(i) { ocean.setState(i); shore.uniforms.uSurf.value = SURF_H[i]; seaBtns.forEach((b, j) => b.setAttribute('aria-pressed', j === i)); } setSea(2); try { if (localStorage.getItem('rain') === '1') setRain(true, true); } catch {}
 
 const waterBtns = WATERS.map((w, i) => { const b = document.createElement('button'); b.textContent = w.name; b.onclick = () => { setWater(i); b.blur(); }; $('#water').append(b); return b; });
 function setWater(i) { water.setWater(i); waterBtns.forEach((b, j) => b.setAttribute('aria-pressed', j === i)); } setWater(0);
@@ -238,10 +241,10 @@ function underLight() {                                                  // the 
   veilC.setRGB(f(a.x, s.x, sky.amb.x ?? sky.amb.r, sky.sunC.r), f(a.y, s.y, sky.amb.y ?? sky.amb.g, sky.sunC.g), f(a.z, s.z, sky.amb.z ?? sky.amb.b, sky.sunC.b)); scene.fog.color.copy(veilC); scene.fog.density = .55 * (a.y + s.y); renderer.setClearColor(veilC, 1); shore.cull(camera);
 }
 function draw(dt) {
-  if (timeDirty) { timeDirty = false; applyTime(true); sharpen = .2; } else if (sharpen > 0 && (sharpen -= dt) <= 0) applyTime(false);
+  if (weather.update(dt, camera)) { applyTime(true); sharpen = .8; } else if (timeDirty) { timeDirty = false; applyTime(true); sharpen = .2; } else if (sharpen > 0 && (sharpen -= dt) <= 0) applyTime(false);
   water.deepen(SEA_STATES[ocean.state].deep || 1, dt); shore.sea(SEA_STATES[ocean.state].big || 0, water.uniforms.uBed.value, dt); updateCamera(dt); water.update(camera); const u = water.uniforms; u.uBoat.value.copy(boat.group.position); u.uFwd.value.set(boat.wakeInfo.fx, boat.wakeInfo.fz); u.uTime.value = ocean.time;
   dash.pass.enabled = dash.on && menuMix < .02; dash.update(camera, dt, hours); sun.target.position.copy(boat.pos); sun.position.copy(boat.pos).addScaledVector(SUN, 20);
-  if (sharpen <= 0) shore.shadows(); water.under(wet, camera); breakers.mesh.visible = !wet; shore.under.value = wet ? 1 : 0; spray.mesh.visible = sky.dome.visible = !wet; bubbles.show(wet); fish.show(camera); fish.group.visible = wet; if (wet) underLight(); else { scene.fog.density = 0; boatPasses(); } renderer.shadowMap.needsUpdate = true; output.uniforms.uGlow.value = bloom.enabled ? 1 : 0; if (fish.mark.value) { const r = Math.max(1.6, innerHeight * ratio / 480); output.uniforms.uLine.value.set(r / (innerWidth * ratio), r / (innerHeight * ratio)); } else output.uniforms.uLine.value.set(0, 0); composer.render(dt);
+  if (sharpen <= 0) shore.shadows(); water.under(wet, camera); breakers.mesh.visible = !wet; shore.under.value = wet ? 1 : 0; spray.mesh.visible = sky.dome.visible = !wet; bubbles.show(wet); fish.show(camera); fish.group.visible = wet; if (wet) { weather.show(false); underLight(); } else { scene.fog.density = 0; boatPasses(); } renderer.shadowMap.needsUpdate = true; output.uniforms.uGlow.value = bloom.enabled ? 1 : 0; if (fish.mark.value) { const r = Math.max(1.6, innerHeight * ratio / 480); output.uniforms.uLine.value.set(r / (innerWidth * ratio), r / (innerHeight * ratio)); } else output.uniforms.uLine.value.set(0, 0); composer.render(dt);
   engine.update(boat, camera, wet, inMenu);
   $('#kn').textContent = Math.abs(boat.speed * 1.94384).toFixed(0); const t = boat.throttle; $('#thr i').style.cssText = `transform:scaleX(${Math.abs(t)});background:${t < 0 ? '#ffb25c' : '#fff'}`; $('#gear').textContent = t > .03 ? 'Forward' : t < -.03 ? 'Reverse' : 'Neutral';
 }
@@ -265,4 +268,4 @@ function frame(now) {
 }
 toMenu(true); menuMix = 1; await step_(.85); for (let i = 0; i < 150; i++) { tick(1 / 60); if (i % 30 === 29) await step_(.85 + .11 * (i + 1) / 150); }                                 // the boat is already up to speed when the picture appears
 draw(1 / 60); await step_(1); $('#load').remove(); requestAnimationFrame(frame);
-window.game = { breakers, dash, setDash, engine, toMenu, menu: () => [inMenu, menuMix], free, setFree, setDive, isWet: () => wet, sharpness, setStep, pace, STEPS, shore, composer, bloom, reflRT, refrRT, scene, setWater, setPower, setTime, setBloom, sky,  stats: () => ({ ms: pace.ms, ratio }),  boat, ocean, wake, trail, water, camera, orbit, renderer, spray, bubbles, fish, spawnFish, setMarks, setSea, run(sec, input, dt = 1 / 60) { auto = input || null; for (let t = 0; t < sec; t += dt) { tick(dt); updateCamera(dt); } draw(dt); auto = null; } };
+window.game = { weather, setRain, breakers, dash, setDash, engine, toMenu, menu: () => [inMenu, menuMix], free, setFree, setDive, isWet: () => wet, sharpness, setStep, pace, STEPS, shore, composer, bloom, reflRT, refrRT, scene, setWater, setPower, setTime, setBloom, sky,  stats: () => ({ ms: pace.ms, ratio }),  boat, ocean, wake, trail, water, camera, orbit, renderer, spray, bubbles, fish, spawnFish, setMarks, setSea, run(sec, input, dt = 1 / 60) { auto = input || null; for (let t = 0; t < sec; t += dt) { tick(dt); updateCamera(dt); } draw(dt); auto = null; } };

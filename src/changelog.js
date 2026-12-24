@@ -2,6 +2,9 @@
 // Every change to the game gets listed here, small ones too: add a new version on top for each update. American dates.
 // list: plain lines, or groups written as ['Heading', 'line', 'line'].
 export const CHANGES = [
+  { v: '2.8', title: 'Rain and wind', when: 'Dec 24, 2026', on: 'Mac', list: [
+    ['Rain', 'New Rain and wind switch in Settings, and the game remembers your choice', 'The weather rolls in and clears up over about six seconds', 'Falling rain that slants with the wind and streaks past as you move', 'Raindrops make rings and small splashes on the water', 'Grey rain clouds cover the sky, the sun is blocked and the light turns soft', 'Distant islands fade into the rain', 'The boat looks wet: a little darker and shinier'],
+    ['Wind', 'Gusts that rise, drop and shift direction a little', 'Wind pushes the boat and carries the spray farther', 'Island plants sway more', 'Fishing rods and the antenna bend with the wind', 'Glassy, Calm and Lake water turn Choppy when the rain starts, and go back when it stops']] },
   { v: '2.7', title: 'Smooth on the Mac', when: 'Dec 24, 2026', on: 'Mac', list: [
     ['Speed', 'The Windows version now runs at about 60 frames a second on a MacBook Air at full sharpness', 'The sea floor under the water is much quicker to draw', 'The underwater view is much quicker to draw', 'Only the ground in view is drawn', 'Island plants are only sorted again when the camera moves', 'Propeller bubbles are only worked out when the camera can go under water', 'Work for the long boat trail is spread evenly, for fewer stutters', 'Less work for the waves under the boat and for the spray'],
     ['Looks', 'Slightly softer sand at low angles']] },

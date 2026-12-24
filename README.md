@@ -4,9 +4,9 @@ Built in three.js first, so it plays in a browser on the Mac. The Unreal version
 
 Start it with `python3 serve.py`, then open http://localhost:8123 (needs internet: three.js loads from a CDN).
 
-Controls: W/S throttle and reverse, A/D steer, drag to look, scroll to zoom, C helm view, V dash cam, F free cam (W/A/S/D fly, E up, Q down, Shift faster, scroll changes speed; it can go underwater), R reset, G spawn fish, H fish highlights, 1-6 water conditions, Tab show or hide the controls list, Esc main menu. The three-line button (top left) has time of day, bloom, water type (Keys, Inshore, Deep blue) engine power, an Underwater camera switch (lets the normal boat camera go under too), a Show FPS switch and a Main menu button. The game starts at full Retina sharpness; if frames come late it lowers sharpness, never below 70%, to protect 60 fps and raises it again when the Mac is free (`sharpness` in `src/main.js`). Best in Chrome; Safari runs it slowly.
+Controls: W/S throttle and reverse, A/D steer, drag to look, scroll to zoom, C helm view, V dash cam, F free cam (W/A/S/D fly, E up, Q down, Shift faster, scroll changes speed; it can go underwater), R reset, G spawn fish, H fish highlights, 1-6 water conditions, Tab show or hide the controls list, Esc main menu. The three-line button (top left) has time of day, bloom, water type (Keys, Inshore, Deep blue), a Rain and wind switch, engine power, an Underwater camera switch (lets the normal boat camera go under too), a Show FPS switch and a Main menu button. The game starts at full Retina sharpness; if frames come late it lowers sharpness, never below 70%, to protect 60 fps and raises it again when the Mac is free (`sharpness` in `src/main.js`). Best in Chrome; Safari runs it slowly.
 
-The plan for the fishing game itself is in `GAME_IDEA.md`.
+The plan for the fishing game itself is in `GAME_IDEA.md`. What still needs to be done is in `TODO.md`.
 
 Dash cam (view, camera look and time stamp): `src/dashcam.js`.
 
@@ -27,6 +27,7 @@ Main menu: `src/menu.js` draws the cartoon logo and the weathered wood signs; `s
 | `src/bubbles.js` | Propeller bubbles under water: blade-tip spirals, exhaust, milky jet. Amounts are the `n(...)` lines in `emit` |
 | `src/spray.js` | Drops, mist and torn sheets of water, lit by the sun and carried by the wind. How much is thrown is decided in `boat.js` (`throwSpray`, `slam`, `burst`) |
 | `src/sky.js` | Sky, sun and clouds |
+| `src/weather.js` | Rain and wind: clouds, drops, splashes, gusts, wet boat. `DROPS` and `HITS` set how much rain; the rings on the water are `ring` in `src/water.js` |
 | `tools/make_spray.py` | Makes the puffs and torn sheets in `assets/spray.png` with Blender |
 | `tools/make_web_textures.py` | Packs `foam.png` and `seabed.png` for the browser |
 | `tools/make_sand.py` | Makes `sand.png`: sand grains, trampled beach, ripples, seaweed and shells |

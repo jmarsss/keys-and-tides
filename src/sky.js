@@ -3,7 +3,7 @@ import * as THREE from 'three';
 export const SUN = new THREE.Vector3().setFromSphericalCoords(1, THREE.MathUtils.degToRad(90 - 24), THREE.MathUtils.degToRad(208));
 
 const FRAG = `
-  varying vec3 vD; uniform vec3 uSun; uniform float uDay;
+  varying vec3 vD; uniform vec3 uSun; uniform float uDay, uStorm;
   const float RE = 6371e3, RA = 6471e3; const vec3 BR = vec3(5.8e-6,13.5e-6,33.1e-6); const vec3 BO = vec3(1.1e-6,3.2e-6,.14e-6); const float BM = 4e-6;
   vec2 sph(vec3 o, vec3 d, float r){ float b = dot(o,d), c = dot(o,o)-r*r, h = b*b-c; if (h<0.) return vec2(1e9,-1e9); h = sqrt(h); return vec2(-b-h,-b+h); }
   vec2 dens(float h){ return exp(-max(h,-15000.)/vec2(8000.,1200.)); }
@@ -36,6 +36,9 @@ const FRAG = `
         vec3 S = sunT*(.95*exp(-od*.010)+.42*exp(-od*.0020))*ph + mix(amb,vec3(dot(amb,vec3(.3,.6,.1))),.55*day)*mix(1.0,2.0,h) + .03*uDay*mix(.5,1.,h);
         float a = 1.-exp(-dn*min(ds,260.)*.014); L += T*a*S; hit += T*a*(t0+ds*float(i)); T *= 1.-a; if (T<.02) break; }
       float al = 1.-T; if (al > .001) { float air = exp(-hit/al/26000.); c = mix(c, L/al, al*air*smoothstep(.012,.05,y)); } }
+    if (uStorm > .001) {                                             // rain clouds: one low grey ceiling with darker, torn undersides, and pale veils of rain near the horizon
+      vec2 q = e.xz/(e.y+.16); float n = ns(vec3(q*1.3,2.))*.5+ns(vec3(q*2.9+4.,5.))*.27+ns(vec3(q*6.3,9.))*.15+ns(vec3(q*13.7,1.))*.08, veil = exp(-e.y*9.);
+      vec3 g = mix(vec3(.40,.45,.50)*mix(.52,1.28,smoothstep(.25,.75,n)), vec3(.56,.62,.66)*(.92+.16*ns(vec3(d.x*7.,d.z*7.,3.))), veil)*uDay; c = mix(c, g, uStorm); }
     c += vec3(.0016,.0024,.0045)*(.6+.4*e.y);                         // faint night glow
     c = mix(c, vec3(.008,.028,.038)*uDay, smoothstep(0.,-.06,y));
     gl_FragColor = vec4(c,1.);
@@ -68,9 +71,9 @@ export function sunAt(hours, out = SUN) {
 }
 
 export function createSky(renderer, hours) {
-  sunAt(hours); const uDay = { value: 1 }, sunC = new THREE.Color(), amb = new THREE.Color();
+  sunAt(hours); const uDay = { value: 1 }, uStorm = { value: 0 }, sunC = new THREE.Color(), amb = new THREE.Color();
   const box = new THREE.Mesh(new THREE.SphereGeometry(10, 48, 32), new THREE.ShaderMaterial({
-    side: THREE.BackSide, depthWrite: false, uniforms: { uSun: { value: SUN }, uDay },
+    side: THREE.BackSide, depthWrite: false, uniforms: { uSun: { value: SUN }, uDay, uStorm },
     vertexShader: 'varying vec3 vD; void main(){ vD = position; gl_Position = projectionMatrix*modelViewMatrix*vec4(position,1.); }', fragmentShader: FRAG }));
   // a small sky while the slider is moving, the sharp one as soon as it stops
   const mk = n => { const t = new THREE.WebGLCubeRenderTarget(n, { type: THREE.HalfFloatType, generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter }); return { rt: t, cam: new THREE.CubeCamera(.1, 100, t) }; }, big = mk(1024), small = mk(384), tSky = { value: big.rt.texture };
@@ -87,10 +90,10 @@ export function createSky(renderer, hours) {
   // brightness scale chosen so 16:45 matches the look the game was tuned for
   const REF = sunAt(16.75, new THREE.Vector3()), eye = new THREE.Vector3(0, RE + 20, 0), light = d => tr(...depth(eye, d, 24, [0, 0])); const a0 = skyLight(REF), kS = 4.25 / lum(light(REF)), kA = .387 / lum(a0);
   const sky = {
-    dome, tSky, env: null, sunC, amb, exposure: 1,
+    dome, tSky, env: null, sunC, amb, exposure: 1, storm: 0,               // storm: 0 fair, 1 covered with rain clouds
     setTime(h, quick = false) {
       sunAt(h); const up = THREE.MathUtils.smoothstep(SUN.y, -.012, .012), t = light(SUN), a = skyLight(SUN).map(x => x * kA);
-      sunC.setRGB(...t.map(x => x * kS * up)); amb.setRGB(a[0] + .003, a[1] + .0045, a[2] + .008); uDay.value = lum(a) / .387;
+      sunC.setRGB(...t.map(x => x * kS * up)); amb.setRGB(a[0] + .003, a[1] + .0045, a[2] + .008); uDay.value = lum(a) / .387; const S = uStorm.value = sky.storm, l = lum(a); sunC.multiplyScalar(1 - .955 * S); amb.lerp(new THREE.Color(l * 1.12, l * 1.24, l * 1.34), S);      // rain clouds block the sun and spread its light over the whole sky
       sky.exposure = THREE.MathUtils.clamp(Math.pow(.387 / (lum(a) + .004), .55), .62, 5);                       // eyes adapt as it gets dark
       const tm = renderer.toneMapping; renderer.toneMapping = THREE.NoToneMapping; const c = quick ? small : big; c.cam.update(renderer, s); tSky.value = c.rt.texture; env?.dispose(); env = pm.fromCubemap(c.rt.texture); renderer.toneMapping = tm; sky.env = env.texture;
     },
