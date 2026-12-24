@@ -10,7 +10,7 @@ import { createSky, SUN } from './sky.js';
 import { Water, WATERS } from './water.js';
 import { Spray } from './spray.js';
 import { Bubbles } from './bubbles.js';
-import { Boat } from './boat.js';
+import { Boat } from './boat.js'; import { EngineSound } from './engine.js';
 import { Shore, SURF_H } from './shore.js';
 import { createMenu } from './menu.js';
 
@@ -88,7 +88,7 @@ const keys = new Set(), orbit = { yaw: 0, pitch: .2, dist: 9.5, idle: 9 }, free 
 function setFree(on) { free.on = on; if (on) { const e = new THREE.Euler().setFromQuaternion(camera.quaternion, 'YXZ'); free.yaw = e.y; free.pitch = e.x; } $('#help').classList.remove('dim'); $('#help').innerHTML = on ? HELP_FREE : HELP; }
 const HELP = $('#help').innerHTML, HELP_FREE = 'Free cam: W A S D to fly, drag to look<br>E up, Q down, Shift faster<br>Scroll changes speed<br>F back to the boat';
 const MOVE = ['KeyW', 'KeyA', 'KeyS', 'KeyD', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Space'];
-addEventListener('keydown', e => { if (e.code === 'Escape' && !inMenu) { toMenu(); return; } if (inMenu) return; if (e.target.type === 'range' && e.code.startsWith('Arrow') || e.target.type === 'checkbox' && e.code === 'Space') return; if (e.metaKey || e.ctrlKey) return; if (MOVE.includes(e.code)) { e.preventDefault(); $('#help').classList.add('dim'); } if (e.repeat) return; keys.add(e.code); if (e.code === 'KeyR') boat.reset(); if (e.code === 'KeyF') setFree(!free.on); if (e.code === 'KeyC') { if (free.on) { setFree(false); return; } helm = !helm; orbit.yaw = 0; orbit.pitch = helm ? .06 : .2; } const n = +e.key; if (n >= 1 && n <= SEA_STATES.length) setSea(n - 1); });
+addEventListener('keydown', e => { if (e.code === 'Escape' && !inMenu) { toMenu(); return; } if (inMenu) return; if (e.target.type === 'range' && e.code.startsWith('Arrow') || e.target.type === 'checkbox' && e.code === 'Space') return; if (e.metaKey || e.ctrlKey) return; if (MOVE.includes(e.code)) { e.preventDefault(); $('#help').classList.add('dim'); } if (e.repeat) return; keys.add(e.code); if (e.code === 'KeyR') boat.reset(); if (e.code === 'KeyF') setFree(!free.on); if (e.code === 'KeyC') { if (free.on) { setFree(false); return; } helm = !helm; orbit.yaw = 0; orbit.pitch = helm ? .27 : .2; } const n = +e.key; if (n >= 1 && n <= SEA_STATES.length) setSea(n - 1); });
 addEventListener('keyup', e => keys.delete(e.code)); addEventListener('blur', () => keys.clear());
 const cv = renderer.domElement; cv.addEventListener('pointerdown', e => { if (inMenu) return; drag = true; cv.setPointerCapture(e.pointerId); }); cv.addEventListener('pointerup', () => drag = false); cv.addEventListener('pointercancel', () => drag = false);
 cv.addEventListener('pointermove', e => { if (!drag) return; if (free.on) { free.yaw -= e.movementX * .004; free.pitch = clamp(free.pitch - e.movementY * .004, -1.55, 1.55); return; } orbit.yaw -= e.movementX * .005; orbit.pitch = clamp(orbit.pitch + e.movementY * .004, helm ? -.6 : dive ? -1.2 : -.02, 1.35); orbit.idle = 0; });
@@ -101,7 +101,10 @@ function setTime(h) { hours = h; timeIn.value = h; $('#timeOut').textContent = c
 function setBloom(v) { bloom.strength = v; bloomIn.value = v; $('#bloomOut').textContent = Math.round(v * 100) + '%'; }
 timeIn.oninput = () => setTime(+timeIn.value); bloomIn.oninput = () => setBloom(+bloomIn.value); setTime(hours); setBloom(bloom.strength); timeDirty = false;
 const hpIn = $('#hp'); function setPower(v) { boat.hp = v; hpIn.value = v; $('#hpOut').textContent = v + ' hp'; } hpIn.oninput = () => setPower(+hpIn.value); setPower(boat.hp);
-for (const i of [timeIn, bloomIn, hpIn]) i.addEventListener('pointerup', () => i.blur());       // give the keyboard back to the boat
+const engine = new EngineSound(), volIn = $('#vol'); function setVol(v) { engine.volume = v; volIn.value = v; $('#volOut').textContent = v > 0 ? Math.round(v * 100) + '%' : 'Off'; }
+let volSaved = .7; try { volSaved = parseFloat(localStorage.getItem('volume') ?? .7); } catch {} setVol(volSaved >= 0 && volSaved <= 1 ? volSaved : .7); volIn.oninput = () => { setVol(+volIn.value); try { localStorage.setItem('volume', volIn.value); } catch {} };
+for (const ev of ['pointerdown', 'keydown', 'click']) addEventListener(ev, e => { if (e.isTrusted) engine.start(); });
+for (const i of [timeIn, bloomIn, hpIn, volIn]) i.addEventListener('pointerup', () => i.blur());       // give the keyboard back to the boat
 // FPS counter: frames really shown, updated twice a second. The choice is remembered.
 const fpsIn = $('#fpsOn'), fpsOut = $('#fps'); let fpsN = 0, fpsT = 0;
 function showFps(on) { fpsIn.checked = on; fpsOut.hidden = !on; fpsN = 0; fpsT = performance.now(); fpsOut.textContent = '-- fps'; try { localStorage.setItem('showFps', on ? 1 : 0); } catch {} }
@@ -178,6 +181,7 @@ function draw(dt) {
   updateCamera(dt); water.update(camera); const u = water.uniforms; u.uBoat.value.copy(boat.group.position); u.uFwd.value.set(boat.wakeInfo.fx, boat.wakeInfo.fz); u.uTime.value = ocean.time;
   sun.target.position.copy(boat.pos); sun.position.copy(boat.pos).addScaledVector(SUN, 20);
   if (sharpen <= 0) shore.shadows(); water.under(wet, camera); shore.under.value = wet ? 1 : 0; spray.mesh.visible = sky.dome.visible = !wet; bubbles.show(wet); if (wet) underLight(); else { scene.fog.density = 0; boatPasses(); } renderer.shadowMap.needsUpdate = true; output.uniforms.uGlow.value = bloom.enabled ? 1 : 0; composer.render(dt);
+  engine.update(boat, camera, wet, inMenu);
   $('#kn').textContent = Math.abs(boat.speed * 1.94384).toFixed(0); const t = boat.throttle; $('#thr i').style.cssText = `transform:scaleX(${Math.abs(t)});background:${t < 0 ? '#ffb25c' : '#fff'}`; $('#gear').textContent = t > .03 ? 'Forward' : t < -.03 ? 'Reverse' : 'Neutral';
 }
 let last = 0;
@@ -200,4 +204,4 @@ function frame(now) {
 }
 toMenu(true); menuMix = 1; for (let i = 0; i < 150; i++) tick(1 / 60);                                 // the boat is already up to speed when the picture appears
 draw(1 / 60); $('#load').remove(); requestAnimationFrame(frame);
-window.game = { toMenu, menu: () => [inMenu, menuMix], free, setFree, setDive, isWet: () => wet, sharpness, setStep, pace, STEPS, shore, composer, bloom, reflRT, refrRT, scene, setWater, setPower, setTime, setBloom, sky,  stats: () => ({ ms: pace.ms, ratio }),  boat, ocean, wake, water, camera, orbit, renderer, spray, bubbles, setSea, run(sec, input, dt = 1 / 60) { auto = input || null; for (let t = 0; t < sec; t += dt) { tick(dt); updateCamera(dt); } draw(dt); auto = null; } };
+window.game = { engine, toMenu, menu: () => [inMenu, menuMix], free, setFree, setDive, isWet: () => wet, sharpness, setStep, pace, STEPS, shore, composer, bloom, reflRT, refrRT, scene, setWater, setPower, setTime, setBloom, sky,  stats: () => ({ ms: pace.ms, ratio }),  boat, ocean, wake, water, camera, orbit, renderer, spray, bubbles, setSea, run(sec, input, dt = 1 / 60) { auto = input || null; for (let t = 0; t < sec; t += dt) { tick(dt); updateCamera(dt); } draw(dt); auto = null; } };

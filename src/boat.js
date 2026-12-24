@@ -10,6 +10,7 @@ export class Boat {
   constructor(gltf, ocean, spray, wake) {
     this.ocean = ocean; this.spray = spray; this.wake = wake; spray.boat = this; this.group = gltf.scene; const get = n => gltf.scene.getObjectByName(n);
     this.motor = get('Outboard'); this.prop = get('Propeller'); this.wheel = get('SteeringWheel'); this.wheelQ = this.wheel.quaternion.clone();
+    this.dials = Object.fromEntries(['Knots', 'Rpm', 'Trim', 'Fuel', 'Temp', 'Oil'].map(n => { const o = get('Needle' + n); return [n, { o, q: o.quaternion.clone(), v: 0 }]; })); this.card = get('CompassCard'); this.fuel = .82; this.heat = .18;
     this.mask = get('WaterMask'); this.mask.renderOrder = 1; this.mask.material = new THREE.MeshBasicMaterial({ colorWrite: false, side: THREE.DoubleSide });
     const col = get('HullCollider'); col.updateWorldMatrix(true, false); this.buildHull(col); col.removeFromParent();
     this.group.traverse(o => { if (o.isMesh && o !== this.mask) { o.castShadow = o.receiveShadow = true; const m = o.material; m.envMapIntensity = 1; m.side = THREE.DoubleSide; if (m.name === 'NonSkid') { m.polygonOffset = true; m.polygonOffsetFactor = -2; m.polygonOffsetUnits = -8; o.receiveShadow = true; m.side = THREE.FrontSide; } if (m.name === 'Windshield') { m.transparent = true; m.depthWrite = false; o.castShadow = false; m.side = THREE.FrontSide; m.side = THREE.DoubleSide; } } });
@@ -31,7 +32,7 @@ export class Boat {
   reset() {
     if (this.shore) for (let i = 0; i < 400 && this.shore.height(this.pos.x, this.pos.z) > -1.3; i++) { const h = (a, b) => this.shore.height(this.pos.x + a, this.pos.z + b), gx = h(3, 0) - h(-3, 0), gz = h(0, 3) - h(0, -3), l = Math.hypot(gx, gz) || 1; this.pos.x -= gx / l * .5; this.pos.z -= gz / l * .5; }   // back to floating depth
     this.pos.y = .24 + (this.ocean ? this.ocean.sample(this.pos.x, this.pos.z, 0, [0, 0])[0] : 0); this.vel.set(0, 0, 0); this.w.set(0, 0, 0);
-    const f = v3().set(0, 0, -1).applyQuaternion(this.q); this.q.setFromAxisAngle(new THREE.Vector3(0, 1, 0), Math.atan2(-f.x, -f.z) || 0); this.throttle = 0;
+    const f = v3().set(0, 0, -1).applyQuaternion(this.q); this.q.setFromAxisAngle(new THREE.Vector3(0, 1, 0), Math.atan2(-f.x, -f.z) || 0); this.throttle = 0; this.rpm = 700; this.load = .1; this.propWet = 1;
   }
   update(dt) {
     this.acc += dt; const i = this.input, n = Math.floor(this.acc / STEP);
@@ -144,10 +145,20 @@ export class Boat {
       if (i % 3 === 0) { const o = Math.random() * Math.min(1.6, x * .45); this.wake.splat(px + tx + nx * o, pz + tz + nz * o, .08 + .035 * drop, .15, .09, .16); }
     }
   }
+  /** what the engine is doing, for the dials and the sound */
+  engine(dt, Vf, pitch) {
+    const back = this.throttle < 0, th = Math.abs(this.throttle) * (back ? .55 : 1), top = 14 * (this.hp / 150) ** .53, run = clamp(Math.abs(Vf) / top, 0, 1), wet = this.propWet = clamp(((this.propDepth ?? 0) + .12) / .28, 0, 1);
+    const want = Math.min(6300, 700 + th ** .9 * (3700 + 1400 * run) + (1 - wet) * th * 1500);          // the propeller slips less as the boat gets going, and races when it leaves the water
+    this.rpm += (want - this.rpm) * (1 - Math.exp(-dt * (want > this.rpm ? 3.2 + 6 * (1 - wet) : 2.8))); this.load += (clamp(th * (1.05 - .30 * run) * (.25 + .75 * wet) + .06, 0, 1) - this.load) * (1 - Math.exp(-dt * 9));
+    this.fuel = Math.max(.02, this.fuel - dt * 1.02e-4 * (this.hp / 150) * (.03 + this.load * this.rpm / 6000)); this.heat += (.44 + .10 * this.load - this.heat) * (1 - Math.exp(-dt / 40));     // about two hours flat out on a tank at 150 hp
+    const show = { Knots: Math.abs(Vf) * 1.94384 / 60, Rpm: this.rpm / 7000, Trim: (pitch * 57.3 + 3) / 14, Fuel: this.fuel, Temp: this.heat, Oil: .22 + .50 * Math.sqrt(this.rpm / 6000) };
+    for (const n in show) { const d = this.dials[n]; d.v += (clamp(show[n], 0, 1.02) - d.v) * (1 - Math.exp(-dt * (n === 'Trim' ? 3 : 8))); d.o.quaternion.copy(d.q).multiply(Boat.iq.setFromAxisAngle(Boat.e1.set(0, 1, 0), -d.v * 4.712389)); }
+  }
   post(dt, n) {
     const g = this.group; g.quaternion.copy(this.q); g.position.copy(this.pos).sub(Boat.r.copy(COM).applyQuaternion(this.q));
     this.motor.rotation.y = -this.steer; this.prop.rotation.z += this.throttle * 42 * dt; this.wheel.quaternion.copy(this.wheelQ).multiply(Boat.iq.setFromAxisAngle(Boat.e1.set(0, 1, 0), this.steer * 6)); 
-    const f = Boat.f.set(0, 0, -1).applyQuaternion(this.q), hl = Math.hypot(f.x, f.z) || 1, i = this.wakeInfo, sp = Math.hypot(this.vel.x, this.vel.z), Vf = this.vel.dot(f); this.speed = Vf;
+    const f = Boat.f.set(0, 0, -1).applyQuaternion(this.q), hl = Math.hypot(f.x, f.z) || 1, i = this.wakeInfo, sp = Math.hypot(this.vel.x, this.vel.z), Vf = this.vel.dot(f); this.speed = Vf; this.engine(dt, Vf, Math.asin(clamp(f.y, -1, 1)));
+    let turn = -Math.atan2(-f.x, -f.z) - this.card.rotation.y; turn = Math.atan2(Math.sin(turn), Math.cos(turn)); this.card.rotation.y += turn * (1 - Math.exp(-dt * 5));      // the compass card floats, so it lags a touch
     i.x = g.position.x; i.z = g.position.z; i.fx = f.x / hl; i.fz = f.z / hl; i.steer = -Math.tan(this.steer) * .8;
     if (n) {
       const s = this.stat, k = 1 - Math.exp(-dt * 14), Fy = Math.max(0, s.F / s.n), fore = clamp(s.fore, -1.6, 3), wet = Fy > 200 && s.fore > -8;

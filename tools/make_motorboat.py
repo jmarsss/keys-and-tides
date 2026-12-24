@@ -8,7 +8,9 @@ import bpy, bmesh, math, os, sys
 from mathutils import Vector, Matrix
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-bpy.ops.object.select_all(action='SELECT'); bpy.ops.object.delete()
+for o in list(bpy.data.objects): bpy.data.objects.remove(o)                # start clean, so it can also be run inside an open Blender window
+for d in (bpy.data.meshes, bpy.data.curves, bpy.data.materials, bpy.data.worlds, bpy.data.lights, bpy.data.cameras):
+    for x in list(d): d.remove(x)
 rad = math.radians
 
 # ---------------------------------------------------------------- materials
@@ -384,15 +386,20 @@ add(extrude('DashPadH', [(.775, .915), (.60, .997), (.452, .992), (.440, .978), 
 R_, a0, a1 = Vector((1, 0, 0)), Vector((0, .398, .770)), Vector((0, .452, .945)); U_ = (a1 - a0).normalized(); N_ = R_.cross(U_)
 P_ = lambda x, t, o=0.: Vector((x, 0, 0)) + a0.lerp(a1, t) + N_ * o
 add(place([box('Panel', (0, 0, .002), (.66, .165, .008), 'carbon', .003), tube('PanelTrim', [(a, b, .005) for a, b in rounded([(-.33, -.083), (.33, -.083), (.33, .083), (-.33, .083)], .015)], .003, 'chrome', cyclic=True)], P_(.425, .5), R_, U_))
-def gauge(x, t, r, label, val, n, red=.8):
+NEEDLES = []                                                               # each needle is its own object, resting at zero; src/boat.js turns them
+def gauge(x, t, r, label, n, red=.8, step=1, ends=None):
     o = [grid('Bezel', 40, 7, lambda a, b: ((r * (1.14 - .16 * b)) * cos(a * 2 * pi), (r * (1.14 - .16 * b)) * sin(a * 2 * pi), .006 + .012 * sin(pi * min(1, b * 1.1)) ** .7), 'chrome', wrap=True, recalc=False), cyl('Dial', (0, 0, .004), (0, 0, .010), r, 'face', n=40)]; V, F, V2, F2 = [], [], [], []
     for k in range(n * 5 + 1):
         a = rad(225 - 270 * k / (n * 5)); big = k % 5 == 0; d, q = Vector((cos(a), sin(a), 0)), Vector((-sin(a), cos(a), 0)) * (.0012 if big else .0006); v, f = (V2, F2) if k / (n * 5) > red else (V, F); i = len(v); r0 = r * (.76 if big else .84); v += [tuple(d * r0 - q + Vector((0, 0, .0106))), tuple(d * r * .93 - q + Vector((0, 0, .0106))), tuple(d * r * .93 + q + Vector((0, 0, .0106))), tuple(d * r0 + q + Vector((0, 0, .0106)))]; f.append([i, i + 1, i + 2, i + 3])
-        if big and r > .04 and k // 5 % 1 == 0: o.append(text(str(k // 5), r * .20, 'ink', lambda p, s_, d=d: (d.x * r * .60 + p, d.y * r * .60 + s_, .0107)))
-    o += [mesh('Ticks', V, F, 'ink')] + ([mesh('RedTicks', V2, F2, 'needle')] if V2 else []); a = rad(225 - 270 * val); d = Vector((cos(a), sin(a), 0)); q = Vector((-d.y, d.x, 0)) * .0018
-    o += [mesh('Hand', [tuple(-d * r * .16 - q + Vector((0, 0, .013))), tuple(d * r * .82 + Vector((0, 0, .013))), tuple(-d * r * .16 + q + Vector((0, 0, .013)))], [[0, 1, 2]] , 'needle'), cyl('HandHub', (0, 0, .010), (0, 0, .0155), r * .10, 'carbon', n=16), text(label, r * .155, 'ink', lambda p, s_: (p, -r * .52 + s_, .0107))]
+        if big and r > .04 and k // 5 % 1 == 0: o.append(text(str(k // 5 * step), r * .20, 'ink', lambda p, s_, d=d: (d.x * r * .60 + p, d.y * r * .60 + s_, .0107)))
+    o += [mesh('Ticks', V, F, 'ink')] + ([mesh('RedTicks', V2, F2, 'needle')] if V2 else [])
+    for word, a in zip(ends or (), (225, -45)): o.append(text(word, r * .26, 'ink', lambda p, s_, a=rad(a): (cos(a) * r * .56 + p, sin(a) * r * .56 + s_, .0107)))
+    a = rad(225); d = Vector((cos(a), sin(a), 0)); q = Vector((-d.y, d.x, 0)) * max(.0011, r * .036); z = Vector((0, 0, .0125)); up = Vector((0, 0, .0010))
+    hand = mesh('Needle' + label.split()[0].title(), [tuple(p + z + h) for h in (up * 0, up) for p in (-d * r * .20 - q, d * r * .84 - q * .22, d * r * .84 + q * .22, -d * r * .20 + q)], [[3, 2, 1, 0], [4, 5, 6, 7], [0, 1, 5, 4], [1, 2, 6, 5], [2, 3, 7, 6], [3, 0, 4, 7]], 'needle')
+    c = P_(x, t); hand.matrix_world = Matrix(((R_.x, U_.x, N_.x, c.x), (R_.y, U_.y, N_.y, c.y), (R_.z, U_.z, N_.z, c.z), (0, 0, 0, 1))); NEEDLES.append(hand)
+    o += [cyl('HandHub', (0, 0, .010), (0, 0, .0155), r * .10, 'carbon', n=16), text(label, r * .155, 'ink', lambda p, s_: (p, -r * .52 + s_, .0107))]
     add(place(o, P_(x, t), R_, U_))
-gauge(.315, .56, .052, 'KNOTS', .02, 6, 2); gauge(.535, .56, .052, 'RPM x1000', .11, 7, .86); gauge(.430, .74, .024, 'TRIM', .3, 2, 2); gauge(.165, .72, .026, 'FUEL', .82, 2, 2); gauge(.165, .30, .026, 'TEMP', .42, 2, .85); gauge(.625, .76, .024, 'OIL', .55, 2, 2)
+gauge(.315, .56, .052, 'KNOTS', 6, 2, 10); gauge(.535, .56, .052, 'RPM x1000', 7, .86); gauge(.430, .74, .024, 'TRIM', 2, 2, ends='DU'); gauge(.165, .72, .026, 'FUEL', 2, 2, ends='EF'); gauge(.165, .30, .026, 'TEMP', 2, .85, ends='CH'); gauge(.625, .76, .024, 'OIL', 2, 2, ends='LH')
 # chartplotter showing a little chart of the Keys
 scr = [box('Plotter', (0, 0, .009), (.125, .090, .020), 'carbon', .006), box('Screen', (0, 0, .0195), (.105, .070, .002), 'screen', .001)]
 for cx, cy_, rx, ry in ((-.03, .012, .016, .006), (-.008, .004, .012, .005), (.012, -.006, .013, .005), (.034, -.018, .010, .006)): scr.append(mesh('Isle', [(cx + rx * cos(a) * (1 + .2 * sin(3 * a)), cy_ + ry * sin(a), .0208) for a in [k * pi / 9 for k in range(18)]], [list(range(18))], 'land'))
@@ -400,7 +407,16 @@ add(place(scr + [cyl('PlotKnob', (.056, .02, .018), (.056, .02, .026), .005, 'al
 for k in range(6):                                                         # rocker switches below the gauges
     add(place([box('SwitchBezel', (0, 0, .004), (.024, .034, .006), 'carbon', .002), box('Rocker', (0, 0, .009), (.016, .026, .008), 'black', .003, rot=(rad(10 if k % 3 else -10), 0, 0)), box('SwitchLamp', (0, .009, .0135), (.006, .002, .001), 'needle' if k % 3 == 0 else 'ink', 0)], P_(.255 + k * .031 + (.10 if k > 2 else 0), .11), R_, U_))
 add(place([cyl('KeyRing', (0, 0, .003), (0, 0, .010), .012, 'chrome', n=24), box('Key', (0, 0, .024), (.004, .020, .028), 'steel', .001), cyl('Kill', (.032, 0, .003), (.032, 0, .012), .010, 'needle', n=20)] + [tube('KillCord', [(.032 + .006 * cos(a * 9), -.002 * a + .006 * sin(a * 9), .016 + .0022 * a) for a in [q * .06 for q in range(110)]], .0016, 'needle', res=1)], P_(.135, .10), R_, U_))
-add(cyl('CompassBase', (.42, .56, .985), (.42, .56, 1.006), .045, 'carbon', .038, n=32), grid('CompassDome', 28, 9, lambda a, b: (.42 + .036 * cos(b * pi / 2) * cos(a * 2 * pi), .56 + .036 * cos(b * pi / 2) * sin(a * 2 * pi), 1.005 + .034 * sin(b * pi / 2)), 'face', wrap=True), cyl('CompassCard', (.42, .56, 1.006), (.42, .56, 1.012), .033, 'ink', n=28))
+add(cyl('CompassBase', (.42, .56, .985), (.42, .56, 1.006), .045, 'carbon', .038, n=32), grid('CompassDome', 28, 9, lambda a, b: (.42 + .036 * cos(b * pi / 2) * cos(a * 2 * pi), .56 + .036 * cos(b * pi / 2) * sin(a * 2 * pi), 1.005 + .034 * sin(b * pi / 2)), 'face', wrap=True))
+# compass: the card floats and keeps pointing north while the boat turns under it. You read it on the side facing the wheel, so each mark sits opposite its own direction
+CC = Vector((.42, .56, 1.005)); dome = lambda th, el, R=.0366: tuple(CC + Vector((R * cos(el) * cos(th), R * cos(el) * sin(th), R * .945 * sin(el))))
+cc = []; V, F = [], []
+for k in range(36):
+    th, w, e1 = rad(-90 - k * 10), rad(1.6 if k % 3 == 0 else .9), rad(15 if k % 3 == 0 else 12); i = len(V); V += [dome(th - w, rad(6)), dome(th + w, rad(6)), dome(th + w, e1), dome(th - w, e1)]; F.append([i, i + 1, i + 2, i + 3])
+cc.append(mesh('CardTicks', V, F, 'ink'))
+for k, s in enumerate('N 3 6 E 12 15 S 21 24 W 30 33'.split()): cc.append(text(s, .0135 if s in 'NESW' else .0085, 'ink', lambda p, s_, k=k: dome(rad(-90 - k * 30) + p / (.0366 * cos(rad(30))), rad(30) + s_ / .0366)))
+card = join(cc, 'CompassCard'); set_pivot(card, CC); NEEDLES.append(card)
+add(mesh('Lubber', [dome(rad(-90) - .025, rad(43), .0372), dome(rad(-90) + .025, rad(43), .0372), dome(rad(-90) + .025, rad(60), .0372), dome(rad(-90) - .025, rad(60), .0372)], [[0, 1, 2, 3]], 'needle'))
 # throttle: binnacle on the starboard side
 c = Vector((.775, .20, .800)); add(box('Binnacle', c + Vector((0, 0, -.02)), (.085, .20, .14), 'carbon', .028, seg=5), cyl('BinDrum', c + Vector((-.055, 0, .015)), c + Vector((.045, 0, .015)), .058, 'black', n=40), cyl('BinCap', c + Vector((-.062, 0, .015)), c + Vector((-.052, 0, .015)), .036, 'chrome', .046, n=36), tube('ThrottleArm', [c + Vector((-.052, 0, .02)), c + Vector((-.056, .018, .10)), c + Vector((-.050, .030, .165))], .010, 'chrome'),
     grid('ThrottleGrip', 20, 15, lambda a, b: (c.x - .095 + .12 * b, c.y + .033 + (.017 + .005 * sin(pi * b)) * sin(pi * min(1, .06 + b * .94 if b < .5 else 1.0 - b + .06)) ** .25 * cos(a * 2 * pi), c.z + .178 + (.014 + .005 * sin(pi * b)) * sin(pi * min(1, .06 + b * .94 if b < .5 else 1.0 - b + .06)) ** .25 * sin(a * 2 * pi)), 'black', wrap=True, caps=True, angle=60), box('TrimButton', c + Vector((-.098, .033, .180)), (.006, .012, .020), 'needle', .002))
@@ -409,7 +425,7 @@ add(box('GloveDoor', (-.43, .424, .60), (.50, .016, .20), 'white', .008, rot=(ra
     box('Stereo', (-.43, .423, .765), (.19, .014, .056), 'carbon', .006, rot=(rad(-4), 0, 0)), box('StereoLcd', (-.415, .4145, .768), (.085, .003, .030), 'screen', .001, rot=(rad(-4), 0, 0)), cyl('StereoKnob', (-.495, .416, .766), (-.495, .400, .766), .014, 'alu', n=24))
 for x in (-.12, -.74):
     add(cyl('Vent', (x, .43, .80), (x, .418, .80), .030, 'carbon', n=28)); [parts.append(box('Slat', (x, .4165, .80 + d), (.046, .003, .003), 'rubber', 0)) for d in (-.012, 0, .012)]
-add(box('FootRest', (.42, .36, .455), (.46, .10, .020), 'nonskid', .006, rot=(rad(38), 0, 0)), cyl('Column', (.42, .42, .73), (.42, .318, .795), .030, 'carbon', .024, n=24))
+add(box('FootRest', (.42, .36, .455), (.46, .10, .020), 'nonskid', .006, rot=(rad(38), 0, 0)), cyl('Column', (.42, .425, .63), (.42, .318, .695), .030, 'carbon', .024, n=24))
 
 # ---------------------------------------------------------------- seats: wrap-around helm buckets on pedestals, piped and stitched
 def bucket(x, y):
@@ -444,7 +460,7 @@ for k in range(3):
     for sg in (-1, 1): p0, p1 = d * .036 + q * sg * w0, d * .166 + q * sg * w1; p0.z = -.008; p1.z = -.002; wp.append(tube('Spoke', [p0, p0.lerp(p1, .5) - q * sg * .003, p1], .0068, 'alu'))
     p0, p1 = d * .125, d * .166; wp.append(mesh('SpokeWeb', [tuple(p0 - q * .014 + Z3) for Z3 in (Vector((0, 0, -.001)),)] + [tuple(p1 - q * .013), tuple(p1 + q * .013), tuple(p0 + q * .014 + Vector((0, 0, -.001)))], [[0, 1, 2, 3]], 'alu')); so = wp[-1].modifiers.new('s', 'SOLIDIFY'); so.thickness = .006; bpy.context.view_layer.update(); wp[-1] = finish(bake(wp[-1]), 'alu')
     wp += [screw(d * .027 + Vector((0, 0, .000)), (0, 0, 1), .0045)]
-wheel = join(wp, 'SteeringWheel'); wheel.location = (.42, .315, .800); wheel.rotation_euler = (rad(62), 0, 0)
+wheel = join(wp, 'SteeringWheel'); wheel.location = (.42, .315, .700); wheel.rotation_euler = (rad(62), 0, 0)
 
 # ---------------------------------------------------------------- outboard: sculpted cowl, graphics, midsection, bracket, rigging
 PV = (0, -2.92, .70); op = []
@@ -525,7 +541,7 @@ col = mesh('HullCollider', V, F, recalc=True)
 
 root = bpy.data.objects.new('Motorboat', None); bpy.context.collection.objects.link(root)
 bpy.context.view_layer.update()
-for o in (body, wheel, motor, mask, col): o.parent = root
+for o in [body, wheel, motor, mask, col] + NEEDLES: o.parent = root
 prop.parent = motor; prop.location = Vector((0, -3.52, -.20)) - Vector(PV)
 bpy.context.view_layer.update()
 bpy.ops.export_scene.gltf(filepath=ROOT + '/assets/motorboat.glb', export_format='GLB', export_apply=True, export_yup=True)
