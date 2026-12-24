@@ -32,5 +32,5 @@ These are Claude's ideas to fill the gaps. John decides.
 ## Chosen by Claude for 3.0, easy to change
 
 - Relaxed: you never lose money or gear. A snapped line only costs the fish.
-- The empire runs from the shop menu at the dock.
+- The empire runs from the map on the wall inside the shop.
 - Single player only.

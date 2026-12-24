@@ -6,7 +6,7 @@ Start it with `python3 serve.py`, then open http://localhost:8123 (needs interne
 
 Go Fishing on the main menu is the game: start with a skiff and $20, catch fish, sell them at the dock, buy better gear. Free Ride is the big motorboat with everything unlocked.
 
-Controls: K start or stop the engine, E rod, Space cast, set the hook and reel, A/D pull the rod during a fight, X let a fish go, T shop at the dock, W/S throttle and reverse, A/D steer, drag to look, scroll to zoom, C helm view, V dash cam, F free cam (W/A/S/D fly, E up, Q down, Shift faster, scroll changes speed; it can go underwater), R reset, G spawn fish (Free Ride), H fish finder, 1-6 water conditions, Tab show or hide the controls list, Esc main menu. The three-line button (top left) has time of day, bloom, water type (Keys, Inshore, Deep blue), a Rain and wind switch, engine power, an Underwater camera switch (lets the normal boat camera go under too), a Show FPS switch and a Main menu button. The game starts at full Retina sharpness; if frames come late it lowers sharpness, never below 70%, to protect 60 fps and raises it again when the Mac is free (`sharpness` in `src/main.js`). Best in Chrome; Safari runs it slowly.
+Controls: K start or stop the engine, E rod, Space cast, set the hook and reel, A/D pull the rod during a fight, X let a fish go, Q get out and walk or get back in, T shop (at the dock or its door), W/S throttle and reverse, A/D steer, drag to look, scroll to zoom, C helm view, V dash cam, F free cam (W/A/S/D fly, E up, Q down, Shift faster, scroll changes speed; it can go underwater), R reset, G spawn fish (Free Ride), H fish finder, 1-6 water conditions, Tab show or hide the controls list, Esc main menu. The three-line button (top left) has time of day, bloom, water type (Keys, Inshore, Deep blue), a Rain and wind switch, engine power, an Underwater camera switch (lets the normal boat camera go under too), a Show FPS switch and a Main menu button. The game starts at full Retina sharpness; if frames come late it lowers sharpness, never below 70%, to protect 60 fps and raises it again when the Mac is free (`sharpness` in `src/main.js`). Best in Chrome; Safari runs it slowly.
 
 The plan for the fishing game itself is in `GAME_IDEA.md`. What still needs to be done is in `TODO.md`.
 
@@ -25,6 +25,9 @@ Main menu: `src/menu.js` draws the cartoon logo and the weathered wood signs; `s
 | `tools/make_engine_loops.py` | Cuts the recordings in `assets/sounds/source` into seamless loops at a known engine speed. All are Creative Commons 0 from freesound.org: 334173 (abricenop), 454201 and 637744 (kyles) |
 | `src/fishing.js` | Casting, bites, setting the hook, the fight (tension, drag, stamina), blood, landing, and the rod and reel |
 | `src/career.js` | Money, gear and prices (`GEAR`), crews, your shop, and saving |
+| `src/shop.js` | The 3D shop: camera spots (`SPOTS`), previews, your fish on ice, the map, and the cards |
+| `src/walk.js` | Getting out of the boat, walking and running, and what you bump into |
+| `tools/make_shop.py` | Builds the shop and everything for sale in Blender and bakes its light (about a minute). Overwrites `assets/shop.blend`, `shop.glb` and its pictures |
 | `src/species.js` | The kinds of fish (`KINDS`: size, weight, price, depth, bite, strength) |
 | `src/fish.js` | How fish swim, school and are drawn |
 | `src/angler.js` | The player: poses, and hands that reach for things |
