@@ -1,6 +1,7 @@
 // The outboard's sound: real recordings, played faster or slower with the engine and blended into each other as the revs change.
 // The loops are cut by tools/make_engine_loops.py, which also measures the engine speed each one was recorded at (rpm below).
 const LOOPS = { idle: 670, fast: 1328, high: 5923, burble: 0 }, clamp = (v, a, b) => Math.min(b, Math.max(a, v)), ss = (v, a, b) => { v = clamp((v - a) / (b - a), 0, 1); return v * v * (3 - 2 * v); };
+const SCREAM = .24;                                                      // how much higher than recorded the engine sings near full revs
 const BUBBLES = .26;                                                      // how loud the bubbling water is next to the engine
 export class EngineSound {
   constructor() { this.volume = .7; this.files = Promise.all(Object.keys(LOOPS).map(n => fetch(new URL(`../assets/sounds/${n}.flac`, import.meta.url)).then(r => { if (!r.ok) throw new Error('missing sound ' + n); return r.arrayBuffer(); }))); this.files.catch(e => console.warn(e.message)); }
@@ -16,7 +17,7 @@ export class EngineSound {
   }
   /** rpm, load 0..1, wet = propeller in the water 0..1 */
   drive(rpm, load, wet, hp, k = .035) {
-    const t = this.c.currentTime, set = (p, v) => k ? p.setTargetAtTime(v, t, k) : p.setValueAtTime(v, t), L = this.L; this.wob += ((Math.random() - .5) * .05 - this.wob) * .06; const r = rpm * (1 + this.wob * ss(rpm, 1600, 700));
+    const t = this.c.currentTime, set = (p, v) => k ? p.setTargetAtTime(v, t, k) : p.setValueAtTime(v, t), L = this.L; this.wob += ((Math.random() - .5) * .05 - this.wob) * .06; const r = rpm * (1 + this.wob * ss(rpm, 1600, 700)) * (1 + SCREAM * ss(rpm, 2800, 6200));
     const a = ss(rpm, 780, 1150), b = ss(rpm, 2100, 3300), push = .55 + .45 * load, lvl = { idle: Math.cos(a * Math.PI / 2) * .8, fast: Math.sin(a * Math.PI / 2) * Math.cos(b * Math.PI / 2) * push, high: Math.sin(b * Math.PI / 2) * push * (.8 + .25 * ss(rpm, 3000, 6000)) };
     for (const n in lvl) { set(L[n].g.gain, lvl[n]); set(L[n].s.playbackRate, clamp(r / LOOPS[n], .3, 3)); }
     set(L.burble.g.gain, wet * BUBBLES * (1 - .62 * ss(rpm, 1200, 4500))); set(L.burble.s.playbackRate, .88 + .45 * clamp(rpm / 6000, 0, 1)); set(this.tone.frequency, 2600 + 13000 * load * load + 5000 * (1 - wet)); set(this.body.gain, clamp((hp - 150) / 75, -1, 5));

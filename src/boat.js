@@ -148,7 +148,7 @@ export class Boat {
   /** what the engine is doing, for the dials and the sound */
   engine(dt, Vf, pitch) {
     const back = this.throttle < 0, th = Math.abs(this.throttle) * (back ? .55 : 1), top = 14 * (this.hp / 150) ** .53, run = clamp(Math.abs(Vf) / top, 0, 1), wet = this.propWet = clamp(((this.propDepth ?? 0) + .12) / .28, 0, 1);
-    const want = Math.min(6300, 700 + th ** .9 * (3700 + 1400 * run) + (1 - wet) * th * 1500);          // the propeller slips less as the boat gets going, and races when it leaves the water
+    const want = Math.min(7000, 700 + th ** .9 * (4100 + (1200 + 750 * clamp((this.hp - 150) / 450, 0, 1)) * run) + (1 - wet) * th * 1500);          // the propeller slips less as the boat gets going, and races when it leaves the water
     this.rpm += (want - this.rpm) * (1 - Math.exp(-dt * (want > this.rpm ? 3.2 + 6 * (1 - wet) : 2.8))); this.load += (clamp(th * (1.05 - .30 * run) * (.25 + .75 * wet) + .06, 0, 1) - this.load) * (1 - Math.exp(-dt * 9));
     this.fuel = Math.max(.02, this.fuel - dt * 1.02e-4 * (this.hp / 150) * (.03 + this.load * this.rpm / 6000)); this.heat += (.44 + .10 * this.load - this.heat) * (1 - Math.exp(-dt / 40));     // about two hours flat out on a tank at 150 hp
     const show = { Knots: Math.abs(Vf) * 1.94384 / 60, Rpm: this.rpm / 7000, Trim: (pitch * 57.3 + 3) / 14, Fuel: this.fuel, Temp: this.heat, Oil: .22 + .50 * Math.sqrt(this.rpm / 6000) };
