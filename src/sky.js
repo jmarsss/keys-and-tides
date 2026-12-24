@@ -39,7 +39,7 @@ const FRAG = `
     if (uStorm > .001) {                                             // rain clouds: one low grey ceiling with darker, torn undersides, and pale veils of rain near the horizon
       vec2 q = e.xz/(e.y+.16); float n = ns(vec3(q*1.3,2.))*.5+ns(vec3(q*2.9+4.,5.))*.27+ns(vec3(q*6.3,9.))*.15+ns(vec3(q*13.7,1.))*.08, veil = exp(-e.y*9.);
       vec3 g = mix(vec3(.40,.45,.50)*mix(.52,1.28,smoothstep(.25,.75,n)), vec3(.56,.62,.66)*(.92+.16*ns(vec3(d.x*7.,d.z*7.,3.))), veil)*uDay; c = mix(c, g, uStorm); }
-    c += vec3(.0016,.0024,.0045)*(.6+.4*e.y);                         // faint night glow
+    c += vec3(.0070,.0112,.0200)*(.55+.45*e.y);                       // moonlit night: dark blue, but you can still see where you are going
     c = mix(c, vec3(.008,.028,.038)*uDay, smoothstep(0.,-.06,y));
     gl_FragColor = vec4(c,1.);
   }`;
@@ -93,7 +93,7 @@ export function createSky(renderer, hours) {
     dome, tSky, env: null, sunC, amb, exposure: 1, storm: 0,               // storm: 0 fair, 1 covered with rain clouds
     setTime(h, quick = false) {
       sunAt(h); const up = THREE.MathUtils.smoothstep(SUN.y, -.012, .012), t = light(SUN), a = skyLight(SUN).map(x => x * kA);
-      sunC.setRGB(...t.map(x => x * kS * up)); amb.setRGB(a[0] + .003, a[1] + .0045, a[2] + .008); uDay.value = lum(a) / .387; const S = uStorm.value = sky.storm, l = lum(a); sunC.multiplyScalar(1 - .955 * S); amb.lerp(new THREE.Color(l * 1.12, l * 1.24, l * 1.34), S);      // rain clouds block the sun and spread its light over the whole sky
+      sunC.setRGB(...t.map(x => x * kS * up)); amb.setRGB(a[0] + .003, a[1] + .0045, a[2] + .008); uDay.value = lum(a) / .387; const S = uStorm.value = sky.storm, l = lum(a); sunC.multiplyScalar(1 - .955 * S); amb.lerp(new THREE.Color(l * 1.12, l * 1.24, l * 1.34), S); amb.r += .012; amb.g += .019; amb.b += .031;      // rain clouds block the sun and spread its light over the whole sky
       sky.exposure = THREE.MathUtils.clamp(Math.pow(.387 / (lum(a) + .004), .55), .62, 5);                       // eyes adapt as it gets dark
       const tm = renderer.toneMapping; renderer.toneMapping = THREE.NoToneMapping; const c = quick ? small : big; c.cam.update(renderer, s); tSky.value = c.rt.texture; env?.dispose(); env = pm.fromCubemap(c.rt.texture); renderer.toneMapping = tm; sky.env = env.texture;
     },

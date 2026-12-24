@@ -48,16 +48,20 @@ export const LAND = `
   float topOf(vec2 p, float k, float i){ return min(uSurf*k*WAVE(i)*1.35,.42)*(.90+.10*sin(p.y*1.1+p.x*.5+i*4.1)+.07*sin(p.y*2.7-p.x*1.3+i*2.2)); }                         // how high up the beach that wave runs
   // Big waves break by throwing their top forward. x: how far the lip has fallen (0 starts, 1 lands), y: height of the wave
   vec2 plunge(vec2 p, vec4 g, float id){ float s = max(-g.a,0.), h = max(-g.r,0.)+.02, a = uSurf*(1.-smoothstep(25.,55.,s))*(1.-g.b)*WAVE(id), hs = a*pow(3./h,.25), big = smoothstep(.28,.55,a); return vec2((hs/h-.76)/.17*step(.05,big), min(hs,mix(.62,.82,big)*h)); }
+  // Foam a wave leaves behind, r waves after it passed. It belongs to that wave until it has thinned out, so nothing jumps when the next one comes in
+  float lace(vec2 p, float s, float h, float e, float i, float r){
+    float a = uSurf*e*WAVE(i), hs = a*pow(3./h,.25), big = smoothstep(.28,.55,a), al = .5+.5*sin(p.y*.31+p.x*.17+i*2.7+1.3*sin(p.y*.093+i));
+    return max(smoothstep(mix(.50,.90,big),mix(.80,1.04,big),hs/h),.75*smoothstep(9.,2.,s)*clamp(hs/h/.8,0.,1.))*(.40+.16*al)*exp(-r*${PER.toFixed(1)}/(3.2+1.4*al))*smoothstep(0.,.04,a); }
   // x height, y white water, z how far the crest leans over, w crest shape
   vec4 surf(vec2 p, vec4 g, float t){
     float s = max(-g.a,0.); if (s > 55. || g.b > .98) return vec4(0.); float env = (1.-smoothstep(25.,55.,s))*(1.-g.b), h = max(-g.r,0.)+.02;
     float ph = phase(p,s,t), id = floor(ph), f = ph-id-.5, r = f < 0. ? f+1. : f, i2 = f < 0. ? id-1. : id;
     float a = uSurf*env*WAVE(id), gr = pow(3./h,.25), hs = a*gr, st = clamp(hs/h/.8,0.,1.), big = smoothstep(.28,.55,a), br = smoothstep(mix(.50,.90,big),mix(.80,1.04,big),hs/h), H = min(hs,mix(.62,.82,big)*h), done = smoothstep(mix(.78,.94,big),mix(.95,1.04,big),hs/h);      // done: 1 once the top has come down. The crest stands up again and white water tumbles down its front
-    float pr = f < 0. ? exp(-pow(-f/mix(.16,.035,st),2.)) : exp(-pow(max(f,0.)/mix(.20,.13,st),1.5)), y = H*pr-.22*min(uSurf*env*gr,.62*h);
+    float pr = f < 0. ? exp(-pow(-f/mix(.16,.035,st),2.)) : exp(-pow(max(f,0.)/mix(.20,.13,st),1.5))*(1.-smoothstep(.36,.5,f)), y = H*pr-.22*min(uSurf*env*gr,.62*h);
     // At the water's edge the broken wave turns into a sheet that slides up the sand, slows, thins out and drains back. It follows the slope and ends in a rounded lip.
     float q = pow(r,.75), z = max(g.r,0.), top = topOf(p,1.-g.b,i2), L = top*4.*q*(1.-q), up = 1.-smoothstep(.40,.62,q), D = (.36*top+.012)*mix(.30,1.,1.-smoothstep(.40,.95,q));
     float sheet = z < L ? z+D*sqrt(clamp((L-z)/max(top,.01),0.,1.))-.010*smoothstep(0.,.03,z) : L-.010*smoothstep(0.,.03,z)-.02*smoothstep(0.,.06,z-L), k = 1.-smoothstep(0.,3.2,s);
-    float al = .5+.5*sin(p.y*.31+p.x*.17+id*2.7+1.3*sin(p.y*.093+id)), fo = max(br*(.62+.38*al)*smoothstep(mix(-.075,-.13,done),mix(-.01,-.055,done)-.03*al,f)*exp(-max(f,0.)*${PER.toFixed(1)}/(.45+.35*al)), max(br,.75*smoothstep(9.,2.,s)*st)*(.40+.16*al)*exp(-r*${PER.toFixed(1)}/2.9))*smoothstep(.0,.04,a);
+    float al = .5+.5*sin(p.y*.31+p.x*.17+id*2.7+1.3*sin(p.y*.093+id)), fo = max(br*(.62+.38*al)*smoothstep(mix(-.075,-.13,done),mix(-.01,-.055,done)-.03*al,f)*exp(-max(f,0.)*${PER.toFixed(1)}/(.55+.45*al))*smoothstep(.0,.04,a), max(lace(p,s,h,env,i2,r),lace(p,s,h,env,i2-1.,r+1.)));
     float wob = .75+.35*sin(p.y*2.1+p.x*.9+i2*3.)+.25*sin(p.y*5.3-p.x*2.2+i2), lip = max((L-z)/((.035+.34*top)*max(wob,.3)),0.), fs = step(z,L)*smoothstep(.01,.06,top)*max(mix(.85,1.55,up)*exp(-lip*lip), mix(.42,.80,up)*exp(-r*${PER.toFixed(1)}/2.8));   // thick froth along the lip, uneven in width, breaking up into lace behind it and as it drains
     return vec4(mix(y,sheet,k), mix(fo,max(fo*.6,fs),k), br*mix(.55,1.,big)*(1.-.95*done), pr*(1.-k)); }
   // how far up the beach the water has just been: x the shining film it leaves, y the most it ever reaches, z 1 while running up, 0 while draining, w the top of the latest wave
@@ -83,6 +87,8 @@ export const plunge = { /** the same sums as plunge() in the shader */ js(S, x, 
   return big < .05 ? [0, 0] : [(hs / h - .76) / .17, Math.min(hs, mix(.62, .82, big) * h)];
 } };
 
+/** add ?bare to the address to see the islands with nothing but sand and rocks */
+const BARE = new URLSearchParams(location.search).has('bare'), SHOP_TURN = Math.PI / 2;
 export class Shore {
   /** the map of the islands and the sea floor: height, how near the shore is, mangroves, plants. Slow, so it stops now and then to let the loading bar move */
   static async chart(progress) {
@@ -96,7 +102,7 @@ export class Shore {
     for (let j = 0; j < DN; j++) for (let i = 0; i < DN; i++) D[((N + j) * N + i) * 4] = depthAt(DX + ((i + .5) / DN - .5) * DSIZE, DZ + ((j + .5) / DN - .5) * DSIZE);
     return D;
   }
-  constructor(renderer, sky, water, gltf, [leafT, leafN], data) {
+  constructor(renderer, sky, water, gltf, [leafT, leafN], data, spots) {
     leafT.colorSpace = THREE.SRGBColorSpace; for (const t of [leafT, leafN]) { t.flipY = false; t.anisotropy = 4; t.needsUpdate = true; }
     this.r = renderer; this.group = new THREE.Group(); const D = this.data = data;
     const t = new THREE.DataTexture(D, N, N + DN, THREE.RGBAFormat, THREE.FloatType); t.minFilter = t.magFilter = THREE.LinearFilter; t.needsUpdate = true;
@@ -122,7 +128,7 @@ export class Shore {
         c = mix(c, S_WET*(.88+.24*r4), wet*.94); c *= 1.+((gr.b-.5)*1.9+(gr2.b-.5)*1.2)*mix(1.,.6,wet);
         // what the tide leaves: seaweed in two lines, shells and coral bits thickest beside them
         float l1 = smoothstep(.10,.0,abs(vW.y-max(.40,wa.y+.03)-.11*(r4-.5)-.05*(r2-.5))), l2 = smoothstep(.07,.0,abs(vW.y-.66-.12*(r6-.5)-.05*(r1-.5))), far = smoothstep(.004,.022,px);
-        float wd = clamp((l1*.95+l2*.62)*smoothstep(.30,.62,r2*.45+r4*.55)+.05*rough,0.,1.)*(1.-g.b), sd = clamp(.10+.42*l1+.30*l2+.12*wet,0.,.8)*(1.-g.b)*(1.-.6*g.a); vec2 dv = p/1.6, dr = pr/1.13+.3, so = uSun.xz/max(uSun.y,.25);
+        float wd = clamp((l1*.95+l2*.62)*${BARE ? '0.' : '1.'}*smoothstep(.30,.62,r2*.45+r4*.55)+.05*rough,0.,1.)*(1.-g.b), sd = clamp(.10+.42*l1+.30*l2+.12*wet,0.,.8)*(1.-g.b)*(1.-.6*g.a); vec2 dv = p/1.6, dr = pr/1.13+.3, so = uSun.xz/max(uSun.y,.25);
         vec4 a1 = texture(tSand,vec3(dv,3.)), a2 = texture(tSand,vec3(dr,3.)); float th = 1.-wd, w1 = smoothstep(th-.03,th+.06,a1.r)*step(.02,wd), w2 = smoothstep(th-.03,th+.06,a2.r*.93)*step(.02,wd), weed = mix(max(w1,w2),wd*wd*.80,far);
         float ws = smoothstep(th-.03,th+.10,texture(tSand,vec3((p+so*.012)/1.6,3.)).r)*step(.02,wd)*(1.-far);                       // the shade the strands throw on the sand
         float s1 = smoothstep(1.-sd-.02,1.-sd+.05,a1.g), s2 = smoothstep(1.-sd-.02,1.-sd+.05,a2.g), shell = max(s1,s2)*(1.-far), sv = s1 > s2 ? a1.b : a2.b, hu = fract(sv*7.3);
@@ -131,7 +137,7 @@ export class Shore {
         float rim = (1.-wa.z)*smoothstep(.022,.0,abs(y-wa.w+.012))*smoothstep(.30,.52,texture(tSand,vec3(p/1.55,4.)).r)*smoothstep(.02,.06,wa.w)*(1.-g.b)*smoothstep(wa.w*.30,wa.w*.8,wa.x); c = mix(c, vec3(.55,.56,.55), rim*.75);   // a line of bubbles where the wave turned round
         float fe = (vW.y-lipAt)/(.012+.09*wa.w), fc = mix(.62,1.,wa.z)*(1.-smoothstep(.15,1.,fe))*smoothstep(-1.2,-.4,fe)*smoothstep(.02,.06,wa.w)*(1.-g.b), ft = texture(tSand,vec3(p/1.55,4.)).r*.55+texture(tSand,vec3(pr/.47,4.)).r*.45, froth = smoothstep(1.-fc,1.22-fc,ft+.10)*step(.02,fc);   // froth pushed ahead of the water hides where the water ends
         c = mix(c, vec3(.60,.61,.60)*(.72+.45*ft), froth*.95); film = max(film,froth*.3);
-        float pl = smoothstep(.38,.60,g.a*.75+(r4*.6+r2*.4-.5)*.8); vec3 litter = mix(vec3(.115,.092,.052),vec3(.27,.225,.145),r3*.55+gr2.b*.45); litter = mix(litter, vec3(.10,.13,.045), smoothstep(.52,.66,r1*.4+r2*.6)*.7); c = mix(c, litter, pl*.88);
+        float pl = ${BARE ? '0.' : '1.'}*smoothstep(.38,.60,g.a*.75+(r4*.6+r2*.4-.5)*.8); vec3 litter = mix(vec3(.115,.092,.052),vec3(.27,.225,.145),r3*.55+gr2.b*.45); litter = mix(litter, vec3(.10,.13,.045), smoothstep(.52,.66,r1*.4+r2*.6)*.7); c = mix(c, litter, pl*.88);
         vec3 mud = mix(vec3(.070,.056,.036),vec3(.165,.140,.098),r3*.5+gr2.b*.3+r2*.2); c = mix(c, mud, smoothstep(.35,.75,g.b+(r4-.5)*.5));                                       // under the mangroves: dark mud and fallen leaves
         vec3 sp = vW+vec3(0,.06,0); vec2 j = (vec2(gr.b,gr2.b)-.5)*.10; float sh = landShade(sp+vec3(j.x,0.,j.y))*.28; if (d < 220.) { const float w = .17; sh += .18*(landShade(sp+vec3(w,0.,.07)+j.x)+landShade(sp+vec3(-.07,0.,w)+j.y)+landShade(sp-vec3(w,0.,.07)-j.x)+landShade(sp+vec3(.07,0.,-w)-j.y)); } else sh /= .28;   // soft shadow edges
         float nl = max(dot(N,uSun),0.); vec3 col = c*(uAmb*.80*(.7+.3*sh)*(.86+.28*hgt) + uSunC*.40*(nl*sh+max(uSun.y,0.)*.06*vec3(1.1,.95,.72)));      // plus light bounced from the bright sand all round
@@ -162,32 +168,25 @@ export class Shore {
         col += uSunC*gloss*sh*pow(max(dot(N,normalize(V+uSun)),0.),22.)*min(1.,vC.g*1.6); gl_FragColor = vec4(haze(col),1.); }`;
     const mat = inst => new THREE.ShaderMaterial({ uniforms: lit, vertexShader: VS(inst), fragmentShader: FS, side: THREE.DoubleSide }), plant = mat(true), geo = n => { const q = gltf.scene.getObjectByName(n).geometry; if (q.attributes.color) { q.setAttribute('aCol', q.attributes.color); q.deleteAttribute('color'); if (n === 'Wrack') { const u = q.attributes.uv; for (let i = 0; i < u.array.length; i++) u.array[i] = .752 + (u.array[i] - .752) * .86; } } return q; };   // the seaweed must not reach the plain white corner of the picture
     // ---- planting
-    let seed = 77; const rnd = () => { seed = (seed * 1664525 + 1013904223) >>> 0; return seed / 4294967296; }, K = this.kinds = {}; const M = new THREE.Matrix4(), E = new THREE.Euler(), q = new THREE.Quaternion();
+    const K = this.kinds = {}; const M = new THREE.Matrix4(), E = new THREE.Euler(), q = new THREE.Quaternion();
     // name, size, distance where each simpler model takes over, distance where it is no longer drawn
     const kind = (n, r, parts, near, end = 1e9, roots) => K[n] = { list: [], r, near, end, parts, roots }, put = (n, x, y, z, yaw, s, tip = 0) => K[n].list.push({ x, y, z, back: n[0] === 'M' ? -o.sd : 0, d: 0, m: M.clone().compose(new THREE.Vector3(x, y, z), q.setFromEuler(E.set(tip, yaw, 0, 'YXZ')), new THREE.Vector3(s, s, s)) });
     for (const n of ['PalmA', 'PalmB', 'PalmC']) kind(n, 9, [n, n + '_Far'], [85]); for (const n of ['MangroveA', 'MangroveB', 'MangroveC']) kind(n, 7, [n, n + '_Far', n + '_Dist'], [19, 80], 1e9, n + '_Roots');
     kind('Grape', 5, ['Grape', 'Grape_Far'], [34], 420); kind('ScrubA', 3, ['ScrubA', 'ScrubA_Far'], [28], 300); kind('ScrubB', 3, ['ScrubB', 'ScrubB_Far'], [28], 260); kind('Oats', 2, ['Oats', 'Oats_Far'], [45], 330); kind('Grass', 2, ['Grass', 'Grass_Far'], [38], 220);
     kind('Agave', 2, ['Agave'], [], 90); kind('Wrack', 2, ['Wrack'], [], 130); kind('RockA', 2, ['RockA'], [], 220); kind('RockB', 1, ['RockB'], [], 120); kind('Driftwood', 3, ['Driftwood'], [], 220); kind('Pencils', 2, ['Pencils'], [], 40);
+    kind('Sabal', 7, ['Sabal', 'Sabal_Far'], [38]); kind('Palmetto', 3, ['Palmetto', 'Palmetto_Far'], [24], 300); kind('Buttonwood', 5, ['Buttonwood', 'Buttonwood_Far'], [34]); kind('Vine', 3, ['Vine'], [], 60);
     // dock: first dry sand going east from open water
-    const dz = -58; let dx = 0; while (this.height(dx, dz) < .55 && dx < 120) dx += .25; this.dock = { x: dx, z: dz };
-    const dock = new THREE.Mesh(geo('Dock'), mat(false)); dock.position.set(dx, 0, dz); dock.rotation.y = Math.PI; dock.updateMatrixWorld(); this.dockMesh = dock; this.group.add(dock);
+    const { x: dx, z: dz } = this.dock = spots.dock;
+    const dock = new THREE.Mesh(geo('Dock'), mat(false)); dock.position.set(dx, 0, dz); dock.rotation.y = Math.PI; dock.updateMatrixWorld(); this.dockMesh = dock; if (!BARE) this.group.add(dock);
     const pts = this.dockPts = [], line = (ax, az, bx, bz) => { const n = Math.ceil(Math.hypot(bx - ax, bz - az) / .35); for (let i = 0; i < n; i++) pts.push([dx - mix(ax, bx, i / n), dz + mix(az, bz, i / n)]); }; line(4, .95, 29.5, .95); line(4, -.95, 29.5, -.95); line(29.5, .95, 29.5, 4); line(29.5, -.95, 29.5, -4); line(29.5, 4, 34.1, 4); line(29.5, -4, 34.1, -4); line(34.1, -4, 34.1, 4);
-    const hx = dx + 15, hz = dz + 11; shape(hx, hz, o); this.hut = new THREE.Mesh(geo('Chickee'), dock.material); this.hut.position.set(hx, this.height(hx, hz) - .04, hz); this.hut.rotation.y = Math.PI / 2 - .12; this.group.add(this.hut);
-    const free = (x, z) => !(Math.abs(z - dz) < 2.6 && x < dx + 20) && Math.hypot(x - hx, z - hz) > 5.6, GAP = 4.6;
-    // Planted in bands like a real Keys beach: seaweed and driftwood, sea oats, low bushes, sea grape, palms in clumps. Mangrove shores have no beach at all
-    for (let z = CZ - SIZE / 2 + 4; z < CZ + SIZE / 2 - 4; z += GAP) for (let x = CX - SIZE / 2 + 4; x < CX + SIZE / 2 - 4; x += GAP) {
-      if (shape(x, z, o).sd > 14) continue; const X = x + (rnd() - .5) * 4, Z = z + (rnd() - .5) * 4; shape(X, Z, o); const { sd, mg } = o, y = this.height(X, Z), yaw = rnd() * 6.283;
-      if (mg > .5) {
-        const inn = ss(-sd, 1, 16); if (sd < 3.1 && (sd > -12 || rnd() < .42)) put(inn < .25 ? (rnd() < .6 ? 'MangroveB' : 'MangroveA') : rnd() < .25 + .5 * inn ? 'MangroveC' : 'MangroveA', X, clamp(y, -.6, 9) + (sd > -5 ? .15 : -.35), Z, yaw, .74 + .22 * inn + .40 * rnd());
-        else if (sd > 4 && sd < 10 && y > -1.15 && rnd() < .045) put('MangroveB', X, y + .75, Z, yaw, .36 + .3 * rnd());      // young trees standing alone in the shallows
-        if (sd > -3 && sd < 3 && rnd() < .30) put('Pencils', X, y, Z, yaw, .8 + .5 * rnd()); if (sd > -2 && sd < 3.5 && rnd() < .05) put(rnd() < .4 ? 'RockA' : 'RockB', X, y, Z, yaw, .5 + .7 * rnd()); continue; }
-      const seaside = Math.atan2(-(this.sample(X, Z + 2, 3) - this.sample(X, Z - 2, 3)), this.sample(X + 2, Z, 3) - this.sample(X - 2, Z, 3)) + Math.PI / 2, clump = ns(X / 21 + 3, Z / 21), gap = free(X, Z);
-      if (sd < -1.2 && sd > -5.5 && rnd() < .62) put('Wrack', X, y - .01, Z, seaside + (rnd() - .5) * .7, .7 + .7 * rnd()); if (sd < -2 && sd > -8 && gap && rnd() < .022) put('Driftwood', X, y - .03, Z, seaside + (rnd() - .5) * 1.6, .7 + .6 * rnd());
-      if (sd < 2 && sd > -5 && ns(X / 30 + 40, Z / 30) > .52 && rnd() < .5) for (let k = 0; k < 3; k++) { const a = X + (rnd() - .5) * 4, b = Z + (rnd() - .5) * 4; put(rnd() < .4 ? 'RockA' : 'RockB', a, this.height(a, b) - .05, b, rnd() * 6.28, .5 + 1.1 * rnd()); }
-      if (gap && sd < -9 && sd > -34 && clump > -.12 && rnd() < .40) put(['PalmA', 'PalmB', 'PalmC'][Math.floor(rnd() * 2.7)], X, y - .12, Z, Math.PI + (rnd() - .5) * 3.4, .84 + .34 * rnd());
-      if (gap && sd < -17 && rnd() < ss(-sd, 16, 26) * .62) put('Grape', X, y - .28, Z, yaw, .65 + .55 * rnd()); else if (sd < -30 && rnd() < .5) put(rnd() < .5 ? 'MangroveC' : 'MangroveA', X, y - .6, Z, yaw, .8 + .4 * rnd());
-      if (sd < -5) for (let k = 0; k < 9; k++) { const a = X + (rnd() - .5) * 5, b = Z + (rnd() - .5) * 5; shape(a, b, o); if (o.mg > .5 || !free(a, b)) continue; const s = -o.sd, h = this.height(a, b) - .10, n = ns(a / 6, b / 6), w = rnd() * 6.283;
-        if (s > 7.5 && s < 19 && n > -.12 && rnd() < .85) put(rnd() < .68 ? 'Oats' : 'Grass', a, h, b, w, .72 + .5 * rnd()); else if (s > 13 && s < 34 && rnd() < .26) put(rnd() < .58 ? 'ScrubA' : 'ScrubB', a, h - .12, b, w, .55 + .75 * rnd()); else if (s > 11 && s < 30 && rnd() < .035) put('Agave', a, h + .08, b, w, .8 + .7 * rnd()); else if (s > 14 && rnd() < .22) put('Grass', a, h, b, w, .8 + .5 * rnd()); }
+    const hx = spots.hut.x, hz = spots.hut.z; this.hut = new THREE.Mesh(geo('Shop'), dock.material); this.hut.position.set(hx, spots.hut.y + .10, hz); this.hut.rotation.y = SHOP_TURN; if (!BARE) this.group.add(this.hut);
+    // Everything stands where it stood in version 2.8 (assets/plant-spots.json), so the islands keep their shape: mangroves in the water, sea oats, bushes and palms in bands behind the beach.
+    // Some spots get another plant than before. Which one depends only on the place, so it is the same every time.
+    const pick = (x, z) => h2(x * .137 + 3.1, z * .219 - 1.7), SWAP = { PalmA: [[.30, 'Sabal']], PalmB: [[.42, 'Sabal']], Grape: [[.20, 'Buttonwood'], [.44, 'Palmetto']], ScrubA: [[.34, 'Palmetto']], ScrubB: [[.16, 'Palmetto']], Grass: [[.13, 'Vine']], Oats: [[.05, 'Vine']], MangroveC: [[.05, 'Buttonwood']] }, SCALE = { Sabal: 1, Palmetto: 1.15, Buttonwood: 1.05, Vine: 1 };
+    for (const n in spots.plants) for (const [x, y, z, yaw, s, back] of spots.plants[n]) {
+      if (BARE && !n.startsWith('Rock')) continue; const near = n !== 'Vine' && Math.hypot(x - hx, z - hz) < 7.2; if (near && !n.startsWith('Rock')) continue;      // the shop needs a little more room than the hut did
+      const r = pick(x, z); let name = n; for (const [p, to] of SWAP[n] || []) if (r < p) { name = to; break; } if (name === 'Buttonwood' && n[0] === 'M' && back < 9) name = n;
+      o.sd = -back; put(name, x, y + (name === 'Vine' ? .07 : name === 'Palmetto' || name === 'Buttonwood' ? .20 : 0), z, yaw, name === n ? s : SCALE[name] * (.8 + .4 * r / .45));
     }
     this.roots = []; const mesh = (n, count, order) => { const m = new THREE.InstancedMesh(geo(n), plant, count); m.frustumCulled = false; m.instanceMatrix.setUsage(THREE.DynamicDrawUsage); m.count = 0; m.renderOrder = order; this.group.add(m); return m; };
     for (const n in K) { const k = K[n], c = Math.max(1, k.list.length); k.mesh = k.parts.map((p, i) => mesh(p, c, i - 4)); if (k.roots) { k.root = mesh(k.roots, c, -5); this.roots.push(k.root); } }    // nearest first, so hidden leaves behind them cost nothing
@@ -214,7 +213,7 @@ gl_Position = projectionMatrix*modelViewMatrix*w; }`, fragmentShader: `${CUT} vo
   surf(x, z, t) {
     const s = Math.max(-this.sample(x, z, 3), 0), mg = this.sample(x, z, 2), H0 = this.uniforms.uSurf.value; if (!H0 || s > 55 || mg > .98 || this.sample(x, z, 1) <= 0) return 0;
     const g = this.height(x, z), env = (1 - ss(s, 25, 55)) * (1 - mg), h = Math.max(-g, 0) + .02, ph = (t + 9.96 * Math.atanh(Math.sqrt(1 - Math.exp(-s / 27) + 1e-5))) / PER + .10 * Math.sin(z * .071 + x * .043) + .05 * Math.sin(z * .19 - x * .11), id = Math.floor(ph), f = ph - id - .5;
-    const wave = i => (.62 + .26 * Math.sin(i * 2.4) + .16 * Math.sin(i * .39)) * (.80 + .35 * Math.sin(z * .045 + i * 1.9 + x * .03)), gr = (3 / h) ** .25, hs = H0 * env * wave(id) * gr, st = clamp(hs / h / .8, 0, 1), H = Math.min(hs, mix(.62, .82, ss(H0 * env * wave(id), .28, .55)) * h), pr = f < 0 ? Math.exp(-((f / mix(.16, .035, st)) ** 2)) : Math.exp(-((f / mix(.20, .13, st)) ** 1.5));
+    const wave = i => (.62 + .26 * Math.sin(i * 2.4) + .16 * Math.sin(i * .39)) * (.80 + .35 * Math.sin(z * .045 + i * 1.9 + x * .03)), gr = (3 / h) ** .25, hs = H0 * env * wave(id) * gr, st = clamp(hs / h / .8, 0, 1), H = Math.min(hs, mix(.62, .82, ss(H0 * env * wave(id), .28, .55)) * h), pr = f < 0 ? Math.exp(-((f / mix(.16, .035, st)) ** 2)) : Math.exp(-((f / mix(.20, .13, st)) ** 1.5)) * (1 - ss(f, .36, .5));
     const q = (f < 0 ? f + 1 : f) ** .75, k = 1 - ss(s, 0, 3.2), gz = Math.max(g, 0), i2 = f < 0 ? id - 1 : id, top = Math.min(H0 * (1 - mg) * wave(i2) * 1.35, .42) * (.90 + .10 * Math.sin(z * 1.1 + x * .5 + i2 * 4.1) + .07 * Math.sin(z * 2.7 - x * 1.3 + i2 * 2.2)), L = top * 4 * q * (1 - q), D = (.36 * top + .012) * mix(.30, 1, 1 - ss(q, .40, .95));
     return mix(H * pr - .22 * Math.min(H0 * env * gr, .62 * h), gz < L ? gz + D * Math.sqrt(clamp((L - gz) / Math.max(top, .01), 0, 1)) : L, k);
   }

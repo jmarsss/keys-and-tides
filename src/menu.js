@@ -66,6 +66,7 @@ export function createMenu(root, on) {
   drawLogo(get('logo'));
   const text = (s, x) => c => { c.textBaseline = 'middle'; c.textAlign = 'center'; c.font = `50px ${SCRIPT}`; c.font = `${Math.min(50, 50 * 196 / c.measureText(s).width)}px ${SCRIPT}`; c.fillText(s, x, 39); };
   sign(get('sPlay'), 330, 74, { seed: 21, arrow: 38, paint: [236, 106, 78], ink: CREAM, write: text('Go Fishing', 146) });
+  sign(get('sFree'), 292, 74, { seed: 72, arrow: 38, paint: [92, 150, 118], ink: CREAM, write: text('Free Ride', 128) });
   sign(get('sSet'), 292, 74, { seed: 34, arrow: 38, paint: [242, 193, 78], ink: NAVY, write: text('Settings', 128) });
   sign(get('sHow'), 292, 74, { seed: 47, arrow: 38, paint: [120, 188, 190], ink: NAVY, write: text('Controls', 128) });
   sign(get('sLog'), 292, 74, { seed: 58, arrow: 38, paint: [238, 226, 196], ink: NAVY, write: text('Change Log', 128) });
@@ -76,7 +77,7 @@ export function createMenu(root, on) {
   const post = get('post'), P = document.createElement('canvas'); sign(P, 900, 46, { seed: 63, paint: [206, 200, 184], ink: CREAM, wear: .17, write() {} });   // the post is a board turned upright
   post.width = 92; post.height = 1800; const c = post.getContext('2d'); c.translate(92, 0); c.rotate(Math.PI / 2); c.drawImage(P, 0, 0);
   const fit = () => root.style.setProperty('--s', Math.min(1.25, Math.max(.45, Math.min(innerHeight / 780, innerWidth / 1250)))); fit(); addEventListener('resize', fit);   // signs grow and shrink with the window
-  get('bPlay').onclick = on.play; get('bSet').onclick = () => { toggle('log', 'bLog', false); on.settings(); };
+  get('bPlay').onclick = on.play; get('bFree').onclick = on.free; get('bSet').onclick = () => { toggle('log', 'bLog', false); on.settings(); };
   get('bHow').onclick = () => { const v = get('how').hidden; toggle('log', 'bLog', false); toggle('how', 'bHow', v); on.controls(v); };
   get('bLog').onclick = () => { const v = get('log').hidden; toggle('how', 'bHow', false); toggle('log', 'bLog', v); on.log(v); };
   return { show(v) { root.hidden = !v; document.body.classList.toggle('menu', v); toggle('how', 'bHow', false); toggle('log', 'bLog', false); } };

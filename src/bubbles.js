@@ -31,7 +31,7 @@ export class Bubbles {
   /** new air at the propeller, spread along the path it took during this frame */
   emit(dt, boat) {
     const prop = boat.prop, p = this.p, dp = boat.propDepth ?? 1, th = boat.throttle; prop.updateWorldMatrix(true, false); p.setFromMatrixPosition(prop.matrixWorld); const from = this.last || (this.last = p.clone()), jump = from.distanceTo(p) > 4; if (jump) from.copy(p);
-    const back = th < 0 ? -1 : 1, ax = this.ax.set(0, 0, 1).transformDirection(boat.motor.matrixWorld), T = Math.abs(boat.thrust || 0), Va = Math.max(0, boat.speed), dv = Math.sqrt(Va * Va + 2 * T / (1000 * .0855)) - Va, spin = th * 42 * dt;
+    const back = th < 0 ? -1 : 1, ax = this.ax.set(0, 0, 1).transformDirection(boat.motor.matrixWorld), T = Math.abs(boat.thrust || 0), Va = Math.max(0, boat.speed), dv = Math.sqrt(Va * Va + 2 * T / (1000 * .0855 * (boat.wakeInfo.s || 1) ** 2)) - Va, spin = th * 42 * dt;
     if (dp > .02) {
       const load = Math.min(1, T / 5200), suck = 1 + 1.4 * (1 - THREE.MathUtils.smoothstep(dp, .08, .45)), gas = .12 + .88 * Math.abs(th), e = this.e, v = this.u, surf = p.y + dp, n = q => Math.floor(q * dt + Math.random()), g = () => Math.random() + Math.random() - 1;
       const side = (this.sd ||= new THREE.Vector3()).set(ax.z, 0, -ax.x).normalize(), up = (this.upv ||= new THREE.Vector3()).crossVectors(ax, side), at = (t, a, r, z) => e.lerpVectors(from, p, t).addScaledVector(side, Math.cos(a) * r).addScaledVector(up, Math.sin(a) * r).addScaledVector(ax, z * back);

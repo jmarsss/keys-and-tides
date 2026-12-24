@@ -42,7 +42,7 @@ export class Spray {
       const o = i * S, kind = d[o + 9], m = kind === 1, k = 1 - Math.exp(-(m ? 2.1 : kind ? .9 : .35) * dt); d[o + 4] -= (m ? 1.7 : 9.81) * dt; d[o + 3] += (wind[0] - d[o + 3]) * k; d[o + 4] -= d[o + 4] * k; d[o + 5] += (wind[1] - d[o + 5]) * k;     // the air slows it down: mist quickly, drops hardly
       d[o] += d[o + 3] * dt; d[o + 1] += d[o + 4] * dt; d[o + 2] += d[o + 5] * dt; d[o + 6] += dt; let dead = d[o + 6] > d[o + 7];
       L.set(d[o] - g.x, d[o + 1] - g.y, d[o + 2] - g.z);
-      if (L.x * L.x + L.z * L.z < 12) { L.applyQuaternion(iq); if (L.z < 2.75 && L.z > -3.1 && L.y > .25 && L.y < 1.5 && Math.abs(L.x) < 1.15 * (1 - Math.max(0, ((2.8 - L.z) / 6 - .35) / .65) ** 2.6) + (m ? .25 : 0)) { if (m) d[o + 6] += dt * 5; else dead = true; } }   // the hull is in the way
+      if (L.x * L.x + L.z * L.z < 12) { L.applyQuaternion(iq).divideScalar(bt.wakeInfo.s); if (L.z < 2.75 && L.z > -3.1 && L.y > .25 && L.y < 1.5 && Math.abs(L.x) < 1.15 * (1 - Math.max(0, ((2.8 - L.z) / 6 - .35) / .65) ** 2.6) + (m ? .25 : 0)) { if (m) d[o + 6] += dt * 5; else dead = true; } }   // the hull is in the way
       if (!dead && ((i & 3) === f || kind && d[o + 6] === dt)) d[o + 12] = this.ocean.sample(d[o], d[o + 2], 0, w, 1)[0];
       if (!dead && d[o + 4] < 0 && d[o + 6] > .08 && d[o + 1] < d[o + 12]) {
         if (m) { d[o + 1] = d[o + 12]; d[o + 4] = 0; if (Math.random() < dt * 3) this.wake.splat(d[o], d[o + 2], .3, .03, .03, 0); }      // mist settles on the water and thins out there
@@ -59,6 +59,6 @@ export class Spray {
     for (let i = 0; i < this.n; i++) { const o = i * S; if (d[o + 9]) { this.key[i] = (d[o] - c.x) ** 2 + (d[o + 1] - c.y) ** 2 + (d[o + 2] - c.z) ** 2; big.push(i); } else put(o, d[o + 8], 0); }
     big.sort((a, b) => this.key[b] - this.key[a]);
     for (const i of big) { const o = i * S, age = Math.min(.998, d[o + 6] / d[o + 7]), t = d[o + 6]; put(o, d[o + 8] * (d[o + 9] === 1 ? 1 + 2.3 * (1 - Math.exp(-t * 2.0)) : 1 + 2.4 * t), Math.min(60, Math.max(1, Math.round(d[o + 13] * 20))) + age); }
-    const g = this.boat.group; this.hull.value.compose(g.position, g.quaternion, g.scale).invert(); this.mesh.geometry.instanceCount = this.n; for (const a of [this.a, this.b, this.c]) { a.clearUpdateRanges(); a.addUpdateRange(0, this.n * 4); a.needsUpdate = true; }
+    const g = this.boat.group; this.hull.value.compose(g.position, g.quaternion, (this.hs ||= new THREE.Vector3()).setScalar(this.boat.wakeInfo.s)).invert(); this.mesh.geometry.instanceCount = this.n; for (const a of [this.a, this.b, this.c]) { a.clearUpdateRanges(); a.addUpdateRange(0, this.n * 4); a.needsUpdate = true; }
   }
 }

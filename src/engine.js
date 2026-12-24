@@ -26,12 +26,15 @@ export class EngineSound {
   async start() {
     if (this.ctx) { if (!document.hidden) this.ctx.resume(); return; } if (!window.AudioContext) return; const c = this.ctx = new AudioContext({ latencyHint: 'interactive' });
     let n; try { n = await this.build(c); } catch { return; } this.far = new BiquadFilterNode(c, { type: 'lowpass', frequency: 9000, Q: .4 }); this.gain = new GainNode(c, { gain: 0 }); this.pan = new StereoPannerNode(c); this.limit = new DynamicsCompressorNode(c, { threshold: -10, ratio: 5, attack: .004, release: .18 });
-    n.connect(this.far).connect(this.gain).connect(this.pan).connect(this.limit).connect(c.destination); this.ready = true; document.addEventListener('visibilitychange', () => document.hidden ? c.suspend() : c.resume());
+    this.body2 = new GainNode(c, { gain: 0 }); n.connect(this.body2).connect(this.far).connect(this.gain).connect(this.pan).connect(this.limit).connect(c.destination); this.ready = true;
+    fetch(new URL('../assets/sounds/start.wav', import.meta.url)).then(r => r.arrayBuffer()).then(b => c.decodeAudioData(b)).then(b => { this.startBuf = b; }).catch(() => {}); document.addEventListener('visibilitychange', () => document.hidden ? c.suspend() : c.resume());
   }
+  /** the real start of a Mercury outboard: the starter turns it over for about half a second, it fires, and the running sound takes over */
+  ignite(rate = 1) { this.lit = this.ctx ? this.ctx.currentTime : -99; if (!this.ready || !this.startBuf) return; const s = new AudioBufferSourceNode(this.ctx, { buffer: this.startBuf, playbackRate: rate }); s.connect(new GainNode(this.ctx, { gain: .8 })).connect(this.far); s.start(); }
   /** louder and clearer up close, softer and duller far away, muffled when the camera is under water */
   update(boat, cam, wet, menu) {
     if (!this.ready) return; const t = this.ctx.currentTime, set = (p, v, k = .06) => p.setTargetAtTime(v, t, k), m = boat.motor.matrixWorld.elements, c = cam.position, dx = m[12] - c.x, dy = m[13] - c.y, dz = m[14] - c.z, d = Math.hypot(dx, dy, dz), e = cam.matrixWorld.elements;
-    this.drive(boat.rpm, boat.load, boat.propWet, boat.hp);
+    this.drive(boat.rpm * (boat.name === 'skiff' ? 1.22 : 1), boat.load, boat.propWet, boat.hp); const run = ss(boat.rpm, 260, 560) * ss(t - (this.lit ?? -99), 1.0, 2.6); set(this.body2.gain, run);
     set(this.gain.gain, this.volume ** 1.6 * 4 / (1 + (d / 7) ** 1.35) * (.55 + .45 * clamp(boat.rpm / 5000, 0, 1)) * (menu ? .35 : 1) * (wet ? .8 : 1)); set(this.far.frequency, wet ? 480 : clamp(14000 / (1 + d / 28), 700, 14000)); set(this.pan.pan, clamp((dx * e[0] + dy * e[1] + dz * e[2]) / Math.max(d, .5) * .75, -.75, .75));
   }
 }

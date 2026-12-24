@@ -10,7 +10,7 @@ const common = L => `
   uniform vec2 uC; uniform vec2 uB, uF; uniform float uDt, uTime, uGone; const float L = ${L.toFixed(1)};
   vec2 off(vec2 uv, vec2 c){ return (fract(uv - c/L + .5) - .5)*L; }                  // metres from c, wrapped
   float edge(vec2 d){ vec2 a = abs(d)/L; return 1.-smoothstep(.37,.47,max(a.x,a.y)); }
-  vec2 toBoat(vec2 d){ return vec2(-d.x*uF.y + d.y*uF.x, dot(d,uF)); }                 // x = starboard, y = forward
+  uniform float uS; vec2 toBoat(vec2 d){ return vec2(-d.x*uF.y + d.y*uF.x, dot(d,uF))/uS; }                 // x = starboard, y = forward
   float hash(vec3 p){ p = fract(p*.1031); p += dot(p,p.zyx+31.32); return fract((p.x+p.y)*p.z); }
   float vn(vec3 p){ vec3 i = floor(p), f = fract(p); f = f*f*(3.-2.*f); vec2 e = vec2(0,1); return mix(mix(mix(hash(i),hash(i+e.yxx),f.x),mix(hash(i+e.xyx),hash(i+e.yyx),f.x),f.y),mix(mix(hash(i+e.xxy),hash(i+e.yxy),f.x),mix(hash(i+e.xyy),hash(i+e.yyy),f.x),f.y),f.z); }`;
 const FOOT = `
@@ -28,7 +28,7 @@ export class Wake {
     this.foam = [0, 1].map(() => target(FN, { type: THREE.HalfFloatType, ...fine })); this.fi = 0;
     this.wipe();
     this.fft = new FFT(N);
-    const sh = this.sh = { uC: { value: new THREE.Vector2() }, uB: { value: new THREE.Vector2() }, uF: { value: new THREE.Vector2(0, -1) }, uDt: { value: 0 }, uTime: { value: 0 }, uGone: { value: 6 } };
+    const sh = this.sh = { uC: { value: new THREE.Vector2() }, uB: { value: new THREE.Vector2() }, uF: { value: new THREE.Vector2(0, -1) }, uS: { value: 1 }, uDt: { value: 0 }, uTime: { value: 0 }, uGone: { value: 6 } };
     this.src = simMaterial(`${COMMON}${FOOT} uniform sampler2D tS; uniform float uP, uAft, uFore, uWash; out vec4 o;
       void main(){
         vec2 uv = gl_FragCoord.xy/${N}., s = texelFetch(tS, ivec2(gl_FragCoord.xy), 0).xy, d = off(uv,uC), p = toBoat(off(uv,uB));
@@ -100,7 +100,7 @@ export class Wake {
     if (this.wide) { this.wait += dt; if (this.odd = !this.odd) { this.finish(b); return; } dt = Math.min(this.wait, .1); this.wait = 0; }      // big waves move slowly: every other picture is enough. Half the work is done in each picture, so they all take equally long
     // at speed the square slides back, so more of it lies behind the boat, where the trail is. What leaves it is wiped out fast enough that it cannot come back in on the other side
     const r = this.r, s = this.sh, c = s.uC.value, ox = c.x, oz = c.y, v = Math.hypot(b.x - (this.bx ?? b.x), b.z - (this.bz ?? b.z)) / Math.max(dt, .001); this.bx = b.x; this.bz = b.z; const slow = 1 - Math.exp(-dt * 1.2); this.back = (this.back || 0) + (Math.min(v / 14, 1) * this.L * .22 - (this.back || 0)) * slow; this.dx = (this.dx ?? b.fx) + (b.fx - (this.dx ?? b.fx)) * slow; this.dz = (this.dz ?? b.fz) + (b.fz - (this.dz ?? b.fz)) * slow;
-    c.set(b.x - this.dx * this.back, b.z - this.dz * this.back); const go = Math.hypot(c.x - ox, c.y - oz) / Math.max(dt, .001); s.uGone.value = Math.min(6 + go * 200 / this.L, 400); s.uB.value.set(b.x, b.z); s.uF.value.set(b.fx, b.fz); s.uDt.value = dt; s.uTime.value = time % 100;
+    c.set(b.x - this.dx * this.back, b.z - this.dz * this.back); const go = Math.hypot(c.x - ox, c.y - oz) / Math.max(dt, .001); s.uGone.value = Math.min(6 + go * 200 / this.L, 400); s.uB.value.set(b.x, b.z); s.uF.value.set(b.fx, b.fz); s.uS.value = b.s || 1; s.uDt.value = dt; s.uTime.value = time % 100;
     let u = this.src.uniforms; u.tS.value = this.a.texture; u.uP.value = b.pressure; u.uAft.value = b.aft; u.uFore.value = b.fore; u.uWash.value = this.wide ? 0 : b.churn; pass(r, this.src, this.b);
     let x = this.fft.run(r, this.b, this.a, -1), y = x === this.a ? this.b : this.a;
     this.evo.uniforms.tS.value = x.texture; pass(r, this.evo, y);
