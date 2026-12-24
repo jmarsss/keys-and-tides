@@ -96,24 +96,34 @@ output.uniforms.uLine = { value: new THREE.Vector2() }; { const s = output.mater
   gl_FragColor.a = 1.;\n` + s.slice(end); output.material.fragmentShader = output.material.fragmentShader.replace('uniform vec2 uPx;', 'uniform vec2 uPx, uLine; float fishAt(vec2 u){ return clamp((texture2D(tDiffuse,u).a-1.)*2.,0.,1.); }'); }
 if (!output.material.fragmentShader.includes('*uGlow') || !output.material.fragmentShader.includes('float fishAt')) throw new Error('three.js changed its output shader'); bloom.blendMaterial.visible = false;
 composer.addPass(new RenderPass(scene, camera)); composer.addPass(bloom); composer.addPass(output); const dash = new DashCam(boat); boat.onModel = n => dash.place(new THREE.Vector3(...MODELS[n].dash)); composer.addPass(dash.pass);
-let sharpFish = false; const RMAX = Math.min(devicePixelRatio, 2); let ratio = Math.min(devicePixelRatio, 1.5);
+let sharpFish = false, wiped = false;                                   // wiped: a new size empties the pictures, so all of them must be drawn again
+// how sharp the water is shaded compared with the rest of the picture. A strong graphics card does all of it; on a laptop 70% looks the same and takes half the time
+const strong = (() => { const g = renderer.getContext(), e = g.getExtension('WEBGL_debug_renderer_info'); return /nvidia|geforce|rtx|radeon (rx|pro)/i.test(e ? g.getParameter(e.UNMASKED_RENDERER_WEBGL) : ''); })(); let wet1 = strong ? 1 : .7; const RMAX = Math.min(devicePixelRatio, 2); let ratio = Math.min(devicePixelRatio, 1.5);
 function resize() {
   // at Retina sharpness hardware edge smoothing costs Safari about 5 ms a frame, so a light pass does it instead
   const light = devicePixelRatio > 1.5; for (const r of [composer.renderTarget1, composer.renderTarget2]) if (r.samples !== (light ? 0 : 2)) { r.samples = light ? 0 : 2; r.dispose(); }
   if (light) output.uniforms.uPx.value.set(1 / (innerWidth * ratio), 1 / (innerHeight * ratio)); else output.uniforms.uPx.value.set(0, 0);
   const w = Math.max(innerWidth, 2), h = Math.max(innerHeight, 2); camera.aspect = w / h; camera.updateProjectionMatrix(); renderer.setPixelRatio(ratio); renderer.setSize(w, h); composer.setPixelRatio(ratio); composer.setSize(w, h);
-  reflRT.setSize(Math.round(w * ratio * .5), Math.round(h * ratio * .5)); const k = sharpFish ? 1 : .5; refrRT.setSize(Math.round(w * ratio * k), Math.round(h * ratio * k));   // full sharpness for the fish outlines
+  wiped = true; water.setSize(w * ratio * wet1, h * ratio * wet1); reflRT.setSize(Math.round(w * ratio * .5), Math.round(h * ratio * .5)); const k = sharpFish ? 1 : .5; refrRT.setSize(Math.round(w * ratio * k), Math.round(h * ratio * k));   // full sharpness for the fish outlines
 }
 addEventListener('resize', resize); resize();
 const mir = new THREE.PerspectiveCamera(), clip = new THREE.Plane(), bias = new THREE.Matrix4().set(.5, 0, 0, .5, 0, .5, 0, .5, 0, 0, .5, .5, 0, 0, 0, 1);
+// The mirror image and the boat's shadow take turns: each is drawn anew every other picture. In between, the old one is moved along with the boat, so it stays exactly where it belongs
+const turns = { n: 0, shadow: new THREE.Matrix4(), from: new THREE.Matrix4(), refl: new THREE.Matrix4(), at: new THREE.Vector3(), m: new THREE.Matrix4(), name: '' }, dot = new THREE.WebGLRenderTarget(1, 1), nowhere = new THREE.PerspectiveCamera(1, 1, .1, .2); nowhere.position.y = 9000; nowhere.updateMatrixWorld();
+function boatShadow(now) {
+  const s = sun.shadow.matrix, b = boat.group.matrixWorld; if (!now) { s.copy(turns.shadow).multiply(turns.from).multiply(turns.m.copy(b).invert()); return; }
+  boat.fine(1); boat.detail(1); shore.group.visible = false; renderer.setRenderTarget(dot); renderer.shadowMap.needsUpdate = true; renderer.render(scene, nowhere); shore.group.visible = true; turns.shadow.copy(s); turns.from.copy(b);      // a camera that sees nothing: only the shadow gets drawn
+}
 function boatPasses() {
-  const vis = [water.group, sky.dome, spray.mesh, boat.mask]; weather.show(false); vis.forEach(o => o.visible = false); renderer.setClearColor(0, 0);
-  shore.submerged(true); boat.detail(2); shore.cull(camera, false, true); fish.group.visible = true; renderer.setRenderTarget(refrRT); renderer.clear(); renderer.render(scene, camera); fish.group.visible = false; shore.submerged(false);   // from above, fish are only ever seen through the water
-  boat.detail(1);
+  if (wiped) { wiped = false; turns.n = 0; } const all = turns.n++ < 2 || turns.name !== boat.name, mirror = all || turns.n % 2 === 0; turns.name = boat.name;
+  const vis = [water.group, sky.dome, spray.mesh, boat.mask]; weather.show(false); vis.forEach(o => o.visible = false); renderer.setClearColor(0, 0); boatShadow(all || !mirror);
+  shore.submerged(true); boat.fine(2); boat.detail(2); shore.cull(camera, false, true); fish.group.visible = true; renderer.setRenderTarget(refrRT); renderer.clear(); renderer.render(scene, camera); fish.group.visible = false; shore.submerged(false);   // from above, fish are only ever seen through the water
+  boat.detail(1); if (mirror) {
   const y = ocean.sample(boat.pos.x, boat.pos.z, 0, [0, 0])[0], up = new THREE.Vector3(0, 1, 0).applyQuaternion(camera.quaternion), look = new THREE.Vector3(0, 0, -1).applyQuaternion(camera.quaternion);
   mir.position.set(camera.position.x, 2 * y - camera.position.y, camera.position.z); mir.up.set(up.x, -up.y, up.z); look.y *= -1; mir.lookAt(look.add(mir.position)); mir.updateMatrixWorld(); mir.projectionMatrix.copy(camera.projectionMatrix); mir.projectionMatrix.elements[8] *= -1; mir.projectionMatrixInverse.copy(mir.projectionMatrix).invert();   // the mirrored picture is flipped left to right, so the menu's sideways shift flips too
-  water.uniforms.uReflM.value.copy(bias).multiply(mir.projectionMatrix).multiply(mir.matrixWorldInverse);
-  clip.set(new THREE.Vector3(0, 1, 0), -(y - .03)); renderer.clippingPlanes = [clip]; shore.clip.value = y - .03; shore.above(y - .03); renderer.setRenderTarget(reflRT); renderer.clear(); renderer.render(scene, mir); shore.above(-99); shore.clip.value = -99; renderer.clippingPlanes = []; renderer.setRenderTarget(null); boat.detail(0); shore.cull(camera);
+  turns.refl.copy(bias).multiply(mir.projectionMatrix).multiply(mir.matrixWorldInverse); turns.at.copy(boat.group.position); water.uniforms.uReflM.value.copy(turns.refl);
+  clip.set(new THREE.Vector3(0, 1, 0), -(y - .03)); renderer.clippingPlanes = [clip]; shore.clip.value = y - .03; shore.above(y - .03); renderer.setRenderTarget(reflRT); renderer.clear(); renderer.render(scene, mir); shore.above(-99); shore.clip.value = -99; renderer.clippingPlanes = []; } else { const p = boat.group.position; water.uniforms.uReflM.value.copy(turns.refl).multiply(turns.m.makeTranslation(turns.at.x - p.x, 0, turns.at.z - p.z)); }
+  renderer.setRenderTarget(null); boat.detail(0); boat.fine(camera.position.distanceTo(boat.group.position) > 6 ? 1 : 0); shore.cull(camera);
   vis.forEach(o => o.visible = true); weather.show(true);
 }
 
@@ -265,25 +275,25 @@ function underLight() {                                                  // the 
 }
 function draw(dt) {
   if (weather.update(dt, camera)) { applyTime(true); sharpen = .8; } else if (timeDirty) { timeDirty = false; applyTime(true); sharpen = .2; } else if (sharpen > 0 && (sharpen -= dt) <= 0) applyTime(false);
-  water.deepen(SEA_STATES[ocean.state].deep || 1, dt); shore.sea(SEA_STATES[ocean.state].big || 0, water.uniforms.uBed.value, dt); updateCamera(dt); water.update(camera); const u = water.uniforms; u.uBoat.value.copy(boat.group.position); u.uFwd.value.set(boat.wakeInfo.fx, boat.wakeInfo.fz); u.uBS.value = boat.wakeInfo.s; u.uTime.value = ocean.time;
+  water.deepen(SEA_STATES[ocean.state].deep || 1, dt); shore.sea(SEA_STATES[ocean.state].big || 0, water.uniforms.uBed.value, dt); updateCamera(dt); water.reach = 2 + (SEA_STATES[ocean.state].big || 0); water.update(camera); const u = water.uniforms; u.uBoat.value.copy(boat.group.position); u.uFwd.value.set(boat.wakeInfo.fx, boat.wakeInfo.fz); u.uBS.value = boat.wakeInfo.s; u.uTime.value = ocean.time;
   dash.pass.enabled = dash.on && menuMix < .02; dash.update(camera, dt, hours); sun.target.position.copy(boat.pos); sun.position.copy(boat.pos).addScaledVector(SUN, 20);
-  if (sharpen <= 0) shore.shadows(); water.under(wet, camera); breakers.mesh.visible = !wet; shore.under.value = wet ? 1 : 0; spray.mesh.visible = sky.dome.visible = !wet; bubbles.show(wet); fish.show(camera); fish.group.visible = wet; if (wet) { weather.show(false); underLight(); } else { scene.fog.density = 0; boatPasses(); } renderer.shadowMap.needsUpdate = true; output.uniforms.uGlow.value = bloom.enabled ? 1 : 0; if (fish.mark.value) { const r = Math.max(1.6, innerHeight * ratio / 480); output.uniforms.uLine.value.set(r / (innerWidth * ratio), r / (innerHeight * ratio)); } else output.uniforms.uLine.value.set(0, 0); composer.render(dt);
+  if (sharpen <= 0) shore.shadows(); water.under(wet, camera); breakers.mesh.visible = !wet; shore.under.value = wet ? 1 : 0; spray.mesh.visible = sky.dome.visible = !wet; bubbles.show(wet); fish.show(camera); scene.updateMatrixWorld(); fish.group.visible = wet; if (wet) { weather.show(false); boat.fine(camera.position.distanceTo(boat.group.position) > 6 ? 1 : 0); underLight(); renderer.shadowMap.needsUpdate = true; turns.n = 0; } else { scene.fog.density = 0; boatPasses(); water.uMarks.value = fish.mark.value; water.shade(renderer, camera); } output.uniforms.uGlow.value = bloom.enabled ? 1 : 0; if (fish.mark.value) { const r = Math.max(1.6, innerHeight * ratio / 480); output.uniforms.uLine.value.set(r / (innerWidth * ratio), r / (innerHeight * ratio)); } else output.uniforms.uLine.value.set(0, 0); composer.render(dt);
   engine.update(boat, camera, wet, inMenu);
   $('#kn').textContent = Math.abs(boat.speed * 1.94384).toFixed(0); const t = boat.throttle; $('#thr i').style.cssText = `transform:scaleX(${Math.abs(t)});background:${t < 0 ? '#ffb25c' : '#fff'}`; { const n = !inMenu && !career.free && !career.open && !fishing.active && toDock() < 14 && Math.abs(boat.speed) < 2.5; if (tip.hidden === n) tip.hidden = !n; } $('#gear').textContent = !boat.on ? 'Engine off' : t > .03 ? 'Forward' : t < -.03 ? 'Reverse' : 'Neutral';
 }
 const tip = $('#tip'); let last = 0;
 // Sharpness serves smoothness: 60 frames a second comes first. Late frames bring it down one step at once; it only goes back up after a long clean run,
 // and it remembers the step that was too much, so it does not keep trying it and stuttering.
-const STEPS = [.7, .8, .9, 1].map(x => x * RMAX), top = STEPS.length - 1, pace = { n: 0, late: 0, sum: 0, clean: 0, ceil: top, floor: 0, hold: 0, wait: 120, skip: 30, ms: 16.7 };   // never below 70% of full Retina: lower looks blocky
-let step = top; ratio = STEPS[step]; resize();
-function setStep(i) { step = i; ratio = STEPS[i]; resize(); pace.skip = 8; pace.clean = 0; }
+// The first step down only touches the water, the most expensive part; the boat and the islands stay sharp
+const WET = strong ? [.7, .7, .8, .8, 1] : [.62, .6, .58, .56, .7], STEPS = [.7, .8, .9, 1, 1].map(x => x * RMAX), top = STEPS.length - 1, pace = { n: 0, late: 0, sum: 0, clean: 0, ceil: top, floor: 0, hold: 0, wait: 120, skip: 30, ms: 16.7 };   // never below 70% of full Retina: lower looks blocky
+let step = top; ratio = STEPS[step]; wet1 = WET[step]; resize(); scene.matrixWorldAutoUpdate = false;      // everything is put in place once per picture (in draw), not again for each of the passes
+function setStep(i) { step = i; ratio = STEPS[i]; wet1 = WET[i]; resize(); pace.skip = 8; pace.clean = 0; }
 function sharpness(dt) {
   if (!document.hasFocus() && !game.force) pace.skip = 30;                // in the background the system slows the page down; that says nothing about the game
   if (pace.skip > 0) { pace.skip--; pace.n = pace.late = pace.sum = 0; return; }
   pace.n++; pace.sum += dt; if (dt > .0215) pace.late++; pace.hold -= dt; if (pace.hold <= 0) { pace.ceil = top; pace.floor = 0; }
   if (pace.n < 40) return; const bad = pace.late / pace.n, t = pace.sum; pace.ms = t / pace.n * 1000; pace.n = pace.late = pace.sum = 0;
-  if (bad > .4 && step === 0) { pace.floor = pace.ceil = top; pace.hold = 300; setStep(top); }   // even the softest picture did not help, so something else is slowing the computer: don't stay blurry for nothing
-  else if (bad > .09 && step > pace.floor) { pace.ceil = step - 1; pace.hold = pace.wait; pace.wait = Math.min(pace.wait * 2, 1800); setStep(Math.max(pace.floor, step - (bad > .4 ? 2 : 1))); }
+  if (bad > .09 && step > pace.floor) { pace.ceil = step - 1; pace.hold = pace.wait; pace.wait = Math.min(pace.wait * 2, 1800); setStep(Math.max(pace.floor, step - (bad > .4 ? 2 : 1))); }
   else if (bad > .03) pace.clean = 0; else if ((pace.clean += t) > 6 && step < pace.ceil) setStep(step + 1);
 }
 function frame(now) {
@@ -291,4 +301,4 @@ function frame(now) {
 }
 toMenu(true); menuMix = 1; await step_(.85); for (let i = 0; i < 150; i++) { tick(1 / 60); if (i % 30 === 29) await step_(.85 + .11 * (i + 1) / 150); }                                 // the boat is already up to speed when the picture appears
 draw(1 / 60); await step_(1); $('#load').remove(); requestAnimationFrame(frame);
-window.game = { angler, fishing, career, play, turnKey, visitShop, weather, setRain, breakers, dash, setDash, engine, toMenu, menu: () => [inMenu, menuMix], free, setFree, setDive, isWet: () => wet, sharpness, setStep, pace, STEPS, shore, composer, bloom, reflRT, refrRT, scene, setWater, setPower, setTime, setBloom, sky,  stats: () => ({ ms: pace.ms, ratio }),  boat, ocean, wake, trail, water, camera, orbit, renderer, spray, bubbles, fish, spawnFish, setMarks, setSea, run(sec, input, dt = 1 / 60) { auto = input || null; for (let t = 0; t < sec; t += dt) { tick(dt); updateCamera(dt); } draw(dt); auto = null; } };
+window.game = { step: () => step, passes: boatPasses, waterScale(v) { wet1 = v; resize(); }, angler, fishing, career, play, turnKey, visitShop, weather, setRain, breakers, dash, setDash, engine, toMenu, menu: () => [inMenu, menuMix], free, setFree, setDive, isWet: () => wet, sharpness, setStep, pace, STEPS, shore, composer, bloom, reflRT, refrRT, scene, setWater, setPower, setTime, setBloom, sky,  stats: () => ({ ms: pace.ms, ratio }),  boat, ocean, wake, trail, water, camera, orbit, renderer, spray, bubbles, fish, spawnFish, setMarks, setSea, run(sec, input, dt = 1 / 60) { auto = input || null; for (let t = 0; t < sec; t += dt) { tick(dt); updateCamera(dt); } draw(dt); auto = null; } };

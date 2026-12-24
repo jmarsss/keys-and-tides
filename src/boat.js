@@ -1,6 +1,7 @@
 // Rigid-body boat. The hull is split into small panels; every physics step each panel that is under
 // the real wave surface gets water pressure (buoyancy), dynamic pressure (planing lift, slamming, side grip) and friction.
 import * as THREE from 'three';
+import { lighter } from './lighter.js';
 const RHO = 1000, G = 9.81, STEP = 1 / 180;
 const SLAM = .9, CP = .82, clamp = THREE.MathUtils.clamp;
 // the two boats. s: size of the outline next to the motorboat's; seat, hands, feet and eyes for the person on board are in src/angler.js
@@ -98,6 +99,11 @@ export class Boat {
       for (let i = 1; i < CN; i++) { const { p, r } = C[i]; if (p.z < r.z - .012) p.z = r.z - .012; }      // the dashboard is behind it
     }
     C.forEach((n, i) => this.bend.uCord.value[i].copy(n.p).sub(n.r));
+  }
+  /** how finely the boat and the people on it are drawn: 0 everything, 1 for its shadow and a camera some metres away, 2 for its mirror image and the view through the water */
+  fine(k) {
+    if (!this.model.lod) { const L = this.model.lod = []; this.model.traverse(o => { if (o.isMesh && o !== this.mask) L.push([o, o.geometry, lighter(o, .006, 10), lighter(o, .022, 3, true)]); }); if (this.crew && !this.crew.lod) { const C = this.crew.lod = []; this.crew.traverse(o => { if (o.isMesh) C.push([o, o.geometry, lighter(o, .006, 10), lighter(o, .022, 3, true)]); }); } }
+    if (this.isFine === k && this.fineOf === this.model) return; this.isFine = k; this.fineOf = this.model; for (const l of this.model.lod) l[0].geometry = l[k + 1]; if (this.crew) for (const l of this.crew.lod) l[0].geometry = l[k + 1];
   }
   /** leave out what nobody can see: tiny parts in the mirror image (1), the whole cockpit in the view from below (2). 0 = everything */
   detail(k) { if (this.crew) this.crew.visible = k < 2; for (const o of this.crewSmall) o.visible = !k; for (const o of this.small) o.visible = !k; for (const o of this.inside) o.visible = k < 2; }

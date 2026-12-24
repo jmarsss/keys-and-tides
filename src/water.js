@@ -5,7 +5,7 @@ import { SUN } from './sky.js';
 import { WAKE_L, FAR_L } from './wake.js';
 import { LAND, SAND } from './shore.js';
 
-const M = 128, LEVELS = 10, S0 = .13;
+const M = 128, LEVELS = 10, S0 = .13, WEDGES = 64, TAU = Math.PI * 2;
 
 const tex = f => { const t = new THREE.TextureLoader().load('assets/' + f); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = 2; return t; };   // made by tools/make_web_textures.py
 /** Florida waters. abs, sca: light absorbed / scattered per metre (red, green, blue). bed: how deep compared with the Keys depth map, small bumps, seagrass. */
@@ -136,6 +136,16 @@ const FRAG = `
     gl_FragColor = vec4(col,1.+mark);
   }`;
 
+// Shading the water is by far the most expensive part of the picture. So its colours are worked out in a smaller picture of their own (Water.shade), and this puts them
+// on the full-size surface: every wave crest, and every edge where water meets the boat or the beach, stays as sharp as the screen.
+const SKIN = `
+  uniform sampler2D tLow, tRefr, tRefrD; uniform vec2 uNF; uniform float uMarks; varying vec4 vC; varying vec2 vP; varying vec3 vW; varying vec4 vR; varying float vH, vDm;
+  void main(){
+    vec2 u = vC.xy/vC.w*.5+.5, e = 1./vec2(textureSize(tLow,0)); vec3 c = textureLod(tLow,u,0.).rgb, a = textureLod(tLow,u+vec2(e.x,0.),0.).rgb, b = textureLod(tLow,u-vec2(e.x,0.),0.).rgb, d = textureLod(tLow,u+vec2(0.,e.y),0.).rgb, f = textureLod(tLow,u-vec2(0.,e.y),0.).rgb;
+    c = clamp(c+(c-(a+b+d+f)*.25)*.85, min(c,min(min(a,b),min(d,f))), max(c,max(max(a,b),max(d,f))));      // brings back the crispness lost by enlarging, without bright or dark outlines
+    float m = 0.; if (uMarks > 0.) { float k = texture2D(tRefr,u).a; if (k > 1. && texture2D(tRefrD,u).r > gl_FragCoord.z) m = min(k-1.,.5); }
+    gl_FragColor = vec4(c,1.+m); }`;
+
 // ------------------------------------------------------------------ seen from below
 export const VEIL = `
   // the glow of the water itself, seen looking along dir, and what distance does to colours down there
@@ -172,7 +182,7 @@ const BLADE_FS = `varying vec2 vB; void main(){ vec3 I = vW-cameraPosition; floa
 
 export class Water {
   constructor(renderer, ocean, wake, sky) {
-    this.group = new THREE.Group(); const n = M + 1, pos = new Float32Array(n * n * 3);
+    this.group = new THREE.Group(); this.dome = sky.dome; const n = M + 1, pos = new Float32Array(n * n * 3);
     for (let j = 0, o = 0; j < n; j++) for (let i = 0; i < n; i++, o += 3) { pos[o] = i - M / 2; pos[o + 2] = j - M / 2; }
     const pa = new THREE.BufferAttribute(pos, 3);
     const index = (hx, hz) => {                                         // hole is where the next finer level sits
@@ -181,22 +191,29 @@ export class Water {
         if (hx !== null && i >= q + hx && i < 3 * q + hx && j >= q + hz && j < 3 * q + hz) continue;
         const a = j * n + i; if ((i + j) & 1) out.push(a, a + n, a + 1, a + 1, a + n, a + n + 1); else out.push(a, a + n, a + n + 1, a, a + n + 1, a + 1);
       }
-      const g = new THREE.BufferGeometry(); g.setAttribute('position', pa); g.setIndex(out); return g;
+      // sorted by compass direction, like slices of a cake, and stored twice in a row: whatever way you look, the slices in view are one unbroken piece of the list
+      const by = Array.from({ length: WEDGES }, () => []), start = [0], X = i => i % n - M / 2, Z = i => Math.floor(i / n) - M / 2;
+      for (let k = 0; k < out.length; k += 3) { const [a, b, c] = [out[k], out[k + 1], out[k + 2]], w = Math.floor((Math.atan2(X(a) + X(b) + X(c), Z(a) + Z(b) + Z(c)) / TAU + 1) * WEDGES) % WEDGES; by[w].push(a, b, c); }
+      for (let i = 0; i < 2 * WEDGES; i++) start.push(start[i] + by[i % WEDGES].length); const ix = by.flat();
+      const g = new THREE.BufferGeometry(); g.setAttribute('position', pa); g.setIndex(ix.concat(ix)); g.start = start; g.setDrawRange(0, ix.length); return g;
     };
-    this.full = index(null); this.holes = {}; for (const x of [-1, 0, 1]) for (const z of [-1, 0, 1]) this.holes[x + ',' + z] = index(x, z);
+    this.full = Array.from({ length: LEVELS }, () => index(null)); this.holes = Array.from({ length: LEVELS }, () => ({})); for (const x of [-1, 0, 1]) for (const z of [-1, 0, 1]) { const g = index(x, z); for (const h of this.holes) { const c = h[x + ',' + z] = new THREE.BufferGeometry(); c.setAttribute('position', pa); c.setIndex(g.index); c.start = g.start; } }      // every level has its own slice of the same list
     const amb = sky.amb, sun = sky.sunC;
     this.uniforms = { ...ocean.uniforms, ...wake.uniforms, uCam: { value: new THREE.Vector2() }, uReflM: { value: new THREE.Matrix4() },
       tPat: { value: tex('foam.png') }, tBed: { value: tex('seabed.png') }, tSand: { value: null }, uAbs: { value: new THREE.Vector3() }, uSca: { value: new THREE.Vector3() }, uBed: { value: new THREE.Vector3() }, tRefl: { value: null }, tRefr: { value: null }, tRefrD: { value: null }, tSky: sky.tSky,
       uSun: { value: SUN }, uSunC: { value: sun }, uAmb: { value: amb }, uBoat: { value: new THREE.Vector3() }, uFwd: { value: new THREE.Vector2() }, uBS: { value: 1 }, uNF: { value: new THREE.Vector2() }, uTime: { value: 0 } };
-    this.setWater(0);
+    this.reach = 3; this.setWater(0);
     this.levels = Array.from({ length: LEVELS }, (_, l) => {
       const mat = new THREE.ShaderMaterial({ vertexShader: VERT, fragmentShader: FRAG, defines: { PI: '3.14159265' }, side: THREE.DoubleSide, uniforms: { ...this.uniforms, uS: { value: S0 * 2 ** l }, uO: { value: new THREE.Vector2() } } });
-      const m = new THREE.Mesh(this.full, mat); m.frustumCulled = false; m.renderOrder = 2; this.group.add(m); return m;
+      const m = new THREE.Mesh(this.full[l], mat); m.frustumCulled = false; m.renderOrder = 2; this.group.add(m); return m;
     });
   }
   /** everything only seen from below: the underside of the surface, the sea bed and its grass. Call once, after all uniforms are in place. */
   makeUnder() {
     this.top = this.levels.map(l => l.material); this.low = this.top.map(m => { const u = new THREE.ShaderMaterial({ vertexShader: VERT, fragmentShader: UNDER, defines: m.defines, side: THREE.DoubleSide }); u.uniforms = m.uniforms; return u; });
+    this.tLow = { value: null }; this.uMarks = { value: 0 }; this.skin = this.top.map(m => { m.uniforms.tLow = this.tLow; m.uniforms.uMarks = this.uMarks; const u = new THREE.ShaderMaterial({ vertexShader: VERT, fragmentShader: SKIN, side: THREE.DoubleSide }); u.uniforms = m.uniforms; return u; });
+    this.small = new THREE.Scene(); this.twins = this.levels.map((l, i) => { const m = new THREE.Mesh(l.geometry, this.top[i]); m.frustumCulled = false; m.renderOrder = 2; this.small.add(m); return m; }); this.small.add(Object.assign(new THREE.Mesh(this.dome.geometry, this.dome.material), { frustumCulled: false, renderOrder: 3 }));      // the sky fills the rest, so the horizon blends into the right colour
+    this.rt = new THREE.WebGLRenderTarget(4, 4, { type: THREE.HalfFloatType }); this.tLow.value = this.rt.texture;
     const at = this.at = { value: new THREE.Vector2() }, make = (vs, fs, side) => { const m = new THREE.ShaderMaterial({ vertexShader: FN.replace(/varying vec2 vP; varying vec3 vW;.*?;\s*varying float vH, vDm;/s, '').replace(/void footprint.*/, '').replace(/void scatter.*/, '') + vs, fragmentShader: FN.replace(/varying vec2 vP; varying vec3 vW;.*?;\s*varying float vH, vDm;/s, 'varying vec3 vW;') + fs, defines: { PI: '3.14159265' }, side }); m.uniforms = { ...this.top[0].uniforms, uAt: at }; return m; };
     const RI = 152, SE = 96, p = [0, 0, 0], ix = []; for (let i = 0; i < RI; i++) for (let j = 0; j < SE; j++) { const r = .3 * 1.058 ** i, a = j / SE * Math.PI * 2; p.push(Math.cos(a) * r, 0, Math.sin(a) * r); }
     for (let j = 0; j < SE; j++) { const k = (j + 1) % SE; ix.push(0, 1 + k, 1 + j); for (let i = 0; i < RI - 1; i++) { const a = 1 + i * SE + j, b = 1 + i * SE + k; ix.push(a, b, a + SE, b, b + SE, a + SE); } }
@@ -205,7 +222,10 @@ export class Water {
     const A = new Float32Array(NB * 4).map(() => Math.random()); b.setAttribute('position', new THREE.Float32BufferAttribute(v, 3)); b.setIndex(bi); b.setAttribute('aAt', new THREE.InstancedBufferAttribute(A, 4)); b.instanceCount = NB; this.grass = new THREE.Mesh(b, make(BLADE_VS, BLADE_FS, THREE.DoubleSide));
     for (const m of [this.bed, this.grass]) { m.frustumCulled = false; m.visible = false; this.group.add(m); }
   }
-  under(on, cam) { if (on) this.at.value.set(cam.position.x, cam.position.z); if (on === this.isUnder) return; this.isUnder = on; this.levels.forEach((l, i) => l.material = (on ? this.low : this.top)[i]); this.bed.visible = this.grass.visible = on; }
+  /** the small picture with the water's colours. w, h: its size */
+  setSize(w, h) { this.rt.setSize(Math.max(4, Math.round(w)), Math.max(4, Math.round(h))); }
+  shade(r, cam) { if (this.isUnder !== 'skin') return; const t = r.getRenderTarget(); r.setRenderTarget(this.rt); r.clear(); r.render(this.small, cam); r.setRenderTarget(t); }
+  under(on, cam) { if (on) this.at.value.set(cam.position.x, cam.position.z); const k = on ? 'low' : this.full1 ? 'top' : 'skin'; if (k === this.isUnder) return; this.isUnder = k; this.levels.forEach((l, i) => l.material = this[k][i]); this.bed.visible = this.grass.visible = on; }
   /** height of the sea bed, the same sums as bedY() in the shader. land(x, z, c) = the shore's height map */
   bedHeight(x, z, land) {
     const img = this.uniforms.tBed.value.image; if (!this.px && img?.width) { const c = Object.assign(document.createElement('canvas'), { width: img.width, height: img.height }), k = c.getContext('2d', { willReadFrequently: true }); k.drawImage(img, 0, 0); this.px = k.getImageData(0, 0, img.width, img.height); }
@@ -215,13 +235,24 @@ export class Water {
   /** big seas get deeper water, eased in over a few seconds */
   deepen(to, dt) { this.deep = (this.deep || 1) + (to - (this.deep || 1)) * (1 - Math.exp(-dt / 1.5)); this.uniforms.uBed.value.x = this.kind.bed[0] * this.deep; }
   setWater(i) { const w = this.kind = WATERS[i], u = this.uniforms; u.uAbs.value.set(...w.abs); u.uSca.value.set(...w.sca); u.uBed.value.set(...w.bed); }
+  /** the compass directions the camera can see: [middle, half the width], or null when it looks too steeply down (or up) for that */
+  view(cam) {
+    const c = this.vc ||= new THREE.Vector3(), d = this.vd ||= new THREE.Vector3(), I = cam.projectionMatrixInverse, W = cam.matrixWorld, dir = (x, y) => d.set(x, y, .5).applyMatrix4(I).transformDirection(W);
+    dir(0, 0); if (Math.abs(d.y) > .85) return null; const mid = Math.atan2(d.x, d.z); let half = 0;
+    for (const x of [-1, 0, 1]) for (const y of [-1, 0, 1]) { dir(x, y); if (Math.hypot(d.x, d.z) < .25) return null; const a = Math.atan2(d.x, d.z) - mid; half = Math.max(half, Math.abs(Math.atan2(Math.sin(a), Math.cos(a)))); }
+    return half > 1.5 ? null : [mid, half];
+  }
   update(cam) {
+    const V = this.view(cam);
     this.uniforms.uCam.value.set(cam.position.x, cam.position.z); this.uniforms.uNF.value.set(cam.near, cam.far); let px = 0, pz = 0;
     this.levels.forEach((m, l) => {
       const s = S0 * 2 ** l, x = Math.round(cam.position.x / (2 * s)) * 2 * s, z = Math.round(cam.position.z / (2 * s)) * 2 * s;
       m.material.uniforms.uO.value.set(x, z);
-      if (l) m.geometry = this.holes[Math.round((px - x) / s) + ',' + Math.round((pz - z) / s)] || this.full;
-      px = x; pz = z;
+      if (l) m.geometry = this.holes[l][Math.round((px - x) / s) + ',' + Math.round((pz - z) / s)] || this.full[l];
+      // the waves carry the surface sideways, so leave room for that: a lot close by, hardly any far away. The two finest squares are right under the camera and are always drawn whole
+      const g = m.geometry, S = g.start, inner = S0 * 2 ** l * M / 4, extra = l < 2 ? 9 : (this.reach + 3 * s) / inner, part = V ? V[1] + extra + TAU / WEDGES : 9;
+      if (part < 3) { const a = Math.floor(((V[0] - part) / TAU + 2) * WEDGES), b = Math.ceil(((V[0] + part) / TAU + 2) * WEDGES), k = a % WEDGES; g.setDrawRange(S[k], S[k + b - a] - S[k]); } else g.setDrawRange(0, S[WEDGES]);
+      if (this.twins) this.twins[l].geometry = m.geometry; px = x; pz = z;
     });
   }
 }
