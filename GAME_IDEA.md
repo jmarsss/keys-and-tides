@@ -16,8 +16,8 @@ The idea for the actual game, from John (Dec 24, 2026).
 ## Already in the game
 
 - A motorboat with real hull physics, islands, a dock and six water settings.
-- The mangrove snapper: it swims in schools, and has an animated mouth, gills and fins. Its model already has a hook, which is hidden for now.
-- A fish spawner and fish highlights, for testing.
+- The mangrove snapper: it swims in schools, and has an animated mouth, gills and fins. It takes the hook and bleeds a little.
+- The first full version of the game (3.0): five kinds of fish, a skiff, a player, casting and fighting, the shop, upgrades, crews and saving.
 
 ## Suggestions, not decided yet
 
@@ -29,8 +29,8 @@ These are Claude's ideas to fill the gaps. John decides.
 - **The empire:** more boats, a crew, your own dock and a fish shop.
 - **Where fish live:** snapper around the mangroves and dock, other fish on the flats, the reef and out in the deep water. Weather and time of day change what bites.
 
-## Questions for John
+## Chosen by Claude for 3.0, easy to change
 
-- Is it relaxed, or can you lose money and gear?
-- Do you run the empire from menus, or walk around the dock?
-- Single player only?
+- Relaxed: you never lose money or gear. A snapped line only costs the fish.
+- The empire runs from the shop menu at the dock.
+- Single player only.
