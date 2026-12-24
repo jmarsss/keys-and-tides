@@ -10,8 +10,8 @@ import { createSky, SUN } from './sky.js';
 import { Water, WATERS } from './water.js';
 import { Spray } from './spray.js';
 import { Bubbles } from './bubbles.js';
-import { Boat } from './boat.js'; import { EngineSound } from './engine.js';
-import { Shore, SURF_H, KEY, ISLETS } from './shore.js'; import { Fish } from './fish.js'; import { DashCam } from './dashcam.js'; import { Breakers } from './breakers.js';
+import { Boat, MODELS } from './boat.js'; import { Angler } from './angler.js'; import { Shoals } from './species.js'; import { Fishing } from './fishing.js'; import { Career } from './career.js'; import { EngineSound } from './engine.js';
+import { Shore, SURF_H, KEY, ISLETS } from './shore.js'; import { DashCam } from './dashcam.js'; import { Breakers } from './breakers.js'; import { Weather } from './weather.js';
 import { createMenu } from './menu.js';
 
 // film curve applied to each colour on its own, blended with one that protects hue: keeps turquoise rich instead of washing it out
@@ -37,7 +37,7 @@ const picture = async b => { const u = URL.createObjectURL(b); try { return awai
 async function layers(...blobs) {
   const ims = await Promise.all(blobs.map(b => createImageBitmap(b, { colorSpaceConversion: 'none' }))), w = ims[0].width, n = ims.reduce((a, i) => a + i.height / w, 0), c = Object.assign(document.createElement('canvas'), { width: w, height: w * n }).getContext('2d', { willReadFrequently: true });
   let y = 0; for (const i of ims) { c.drawImage(i, 0, y); y += i.height; i.close(); }
-  const t = new THREE.DataArrayTexture(new Uint8Array(c.getImageData(0, 0, w, w * n).data.buffer), w, w, n); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.magFilter = THREE.LinearFilter; t.minFilter = THREE.LinearMipmapLinearFilter; t.generateMipmaps = true; t.anisotropy = 8; t.needsUpdate = true; return t;
+  const t = new THREE.DataArrayTexture(new Uint8Array(c.getImageData(0, 0, w, w * n).data.buffer), w, w, n); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.magFilter = THREE.LinearFilter; t.minFilter = THREE.LinearMipmapLinearFilter; t.generateMipmaps = true; t.anisotropy = 4; t.needsUpdate = true; return t;
 }
 await step_(.04);
 const renderer = new THREE.WebGLRenderer({ antialias: false, powerPreference: 'high-performance' });
@@ -50,18 +50,18 @@ let hours = 14.5; const sky = createSky(renderer, hours), ocean = new Ocean(rend
 scene.add(sky.dome, water.group, spray.mesh, bubbles.mesh);
 const sun = new THREE.DirectionalLight(0xffdcae, 4.6); sun.castShadow = true; sun.shadow.mapSize.set(2048, 2048); sun.shadow.bias = -.0004; sun.shadow.normalBias = .02;
 Object.assign(sun.shadow.camera, { left: -5, right: 5, top: 5, bottom: -5, near: 1, far: 40 }); scene.add(sun, sun.target);
-let gltf, land, snapper, leaves;
+let gltf, land, snapper, leaves, skiff, person;
 try {                                                                      // sizes in MB, so big files count for more
-  const [a, b, c, d, e, f, h, bd] = await download({ 'motorboat.glb': 8.3, 'shoreline.glb': 8.5, 'snapper.glb': 1.7, 'foliage.png': 3.9, 'foliage_n.png': 4.4, 'sand.png': 8, 'foam.png': 2.3, 'seabed.png': 2.8 }, .05, .28);
+  const [a, b, c, d, e, f, h, bd, sk, an] = await download({ 'motorboat.glb': 8.3, 'shoreline.glb': 9.5, 'snapper.glb': 1.7, 'foliage.png': 3.9, 'foliage_n.png': 4.4, 'sand.png': 8, 'foam.png': 2.3, 'seabed.png': 2.8, 'skiff.glb': .8, 'angler.glb': 2.6 }, .05, .28);
   const model = async f => new GLTFLoader().parseAsync(await f.arrayBuffer(), 'assets/'); let n = 0; const tick1 = p => p.then(v => (loading(.28 + .013 * ++n), v));
-  let sand; [gltf, land, snapper, sand, ...leaves] = await Promise.all([model(a), model(b), model(c), layers(f, h, bd), picture(d), picture(e)].map(tick1)); water.uniforms.tSand.value = sand;
+  let sand; snapper = () => model(c); [gltf, land, skiff, person, sand, ...leaves] = await Promise.all([model(a), model(b), model(sk), model(an), layers(f, h, bd), picture(d), picture(e)].map(tick1)); water.uniforms.tSand.value = sand;
 } catch (e) { $('#load').textContent = 'The game could not load all of its files. Check that it is still running, then reload the page.'; throw e; }
 ocean.update(0); await step_(.36);
-const chart = await Shore.chart(p => step_(.36 + .36 * p)); await step_(.72);
-const shore = new Shore(renderer, sky, water, land, leaves, chart); scene.add(shore.group); ocean.damp = (x, z) => shore.damp(x, z); ocean.surf = (x, z, t) => shore.surf(x, z, t);
+const chart = await Shore.chart(p => step_(.36 + .36 * p)), spots = await (await fetch('assets/plant-spots.json')).json(); await step_(.72);
+const shore = new Shore(renderer, sky, water, land, leaves, chart, spots); scene.add(shore.group); ocean.damp = (x, z) => shore.damp(x, z); ocean.surf = (x, z, t) => shore.surf(x, z, t);
 for (const l of water.levels) Object.assign(l.material.uniforms, shore.uniforms);
 await step_(.78); scene.fog = new THREE.FogExp2(0, 0);                                      // only thickens under water
-const boat = new Boat(gltf, ocean, spray, wake); scene.add(boat.group); boat.shore = shore; boat.pos.set(8, 0, 62); boat.reset(); const fish = new Fish(snapper, ocean, water, shore); scene.add(fish.group); await step_(.82);
+const boat = new Boat(gltf, skiff, ocean, spray, wake), angler = new Angler(person, boat); scene.add(boat.group); boat.shore = shore; boat.pos.set(8, 0, 62); boat.reset(); const fish = await Shoals.load(snapper, ocean, water, shore); scene.add(fish.group); await step_(.82);
 
 const sunMax = new THREE.Color();
 function applyTime(quick) {
@@ -76,7 +76,7 @@ const reflRT = new THREE.WebGLRenderTarget(4, 4, { ...rtOpt, generateMipmaps: tr
 Object.assign(water.uniforms.tRefl, { value: reflRT.texture }); water.uniforms.tRefr.value = refrRT.texture; water.uniforms.tRefrD.value = refrRT.depthTexture;
 for (const l of water.levels) for (const k of ['tRefl', 'tRefr', 'tRefrD']) l.material.uniforms[k] = water.uniforms[k];
 const breakers = new Breakers(shore, water, ocean, spray, [...KEY, ...ISLETS]);
-water.makeUnder();
+water.makeUnder(); const weather = new Weather(scene, sky, water, ocean, boat, shore);
 const composer = new EffectComposer(renderer, new THREE.WebGLRenderTarget(4, 4, { type: THREE.HalfFloatType, samples: 2, resolveDepthBuffer: false }));
 const bloom = new UnrealBloomPass(new THREE.Vector2(4, 4), .22, .6, 1.6); const bloomSize = bloom.setSize.bind(bloom); bloom.setSize = (w, h) => bloomSize(w / 2, h / 2);   // glow is soft, half size looks the same
 // The glow is added in the final colour pass, not painted onto the full-size picture first: at Retina size that extra repaint is expensive.
@@ -95,7 +95,7 @@ output.uniforms.uLine = { value: new THREE.Vector2() }; { const s = output.mater
     gl_FragColor.rgb = mix(mix(gl_FragColor.rgb, vec3(.03,.10,.14), .5*b*(1.-me)), vec3(1.,.84,.12), max(a*(1.-me), me*.10)); }
   gl_FragColor.a = 1.;\n` + s.slice(end); output.material.fragmentShader = output.material.fragmentShader.replace('uniform vec2 uPx;', 'uniform vec2 uPx, uLine; float fishAt(vec2 u){ return clamp((texture2D(tDiffuse,u).a-1.)*2.,0.,1.); }'); }
 if (!output.material.fragmentShader.includes('*uGlow') || !output.material.fragmentShader.includes('float fishAt')) throw new Error('three.js changed its output shader'); bloom.blendMaterial.visible = false;
-composer.addPass(new RenderPass(scene, camera)); composer.addPass(bloom); composer.addPass(output); const dash = new DashCam(boat); composer.addPass(dash.pass);
+composer.addPass(new RenderPass(scene, camera)); composer.addPass(bloom); composer.addPass(output); const dash = new DashCam(boat); boat.onModel = n => dash.place(new THREE.Vector3(...MODELS[n].dash)); composer.addPass(dash.pass);
 let sharpFish = false; const RMAX = Math.min(devicePixelRatio, 2); let ratio = Math.min(devicePixelRatio, 1.5);
 function resize() {
   // at Retina sharpness hardware edge smoothing costs Safari about 5 ms a frame, so a light pass does it instead
@@ -107,26 +107,26 @@ function resize() {
 addEventListener('resize', resize); resize();
 const mir = new THREE.PerspectiveCamera(), clip = new THREE.Plane(), bias = new THREE.Matrix4().set(.5, 0, 0, .5, 0, .5, 0, .5, 0, 0, .5, .5, 0, 0, 0, 1);
 function boatPasses() {
-  const vis = [water.group, sky.dome, spray.mesh, boat.mask]; vis.forEach(o => o.visible = false); renderer.setClearColor(0, 0);
+  const vis = [water.group, sky.dome, spray.mesh, boat.mask]; weather.show(false); vis.forEach(o => o.visible = false); renderer.setClearColor(0, 0);
   shore.submerged(true); boat.detail(2); shore.cull(camera, false, true); fish.group.visible = true; renderer.setRenderTarget(refrRT); renderer.clear(); renderer.render(scene, camera); fish.group.visible = false; shore.submerged(false);   // from above, fish are only ever seen through the water
   boat.detail(1);
   const y = ocean.sample(boat.pos.x, boat.pos.z, 0, [0, 0])[0], up = new THREE.Vector3(0, 1, 0).applyQuaternion(camera.quaternion), look = new THREE.Vector3(0, 0, -1).applyQuaternion(camera.quaternion);
   mir.position.set(camera.position.x, 2 * y - camera.position.y, camera.position.z); mir.up.set(up.x, -up.y, up.z); look.y *= -1; mir.lookAt(look.add(mir.position)); mir.updateMatrixWorld(); mir.projectionMatrix.copy(camera.projectionMatrix); mir.projectionMatrix.elements[8] *= -1; mir.projectionMatrixInverse.copy(mir.projectionMatrix).invert();   // the mirrored picture is flipped left to right, so the menu's sideways shift flips too
   water.uniforms.uReflM.value.copy(bias).multiply(mir.projectionMatrix).multiply(mir.matrixWorldInverse);
-  clip.set(new THREE.Vector3(0, 1, 0), -(y - .03)); renderer.clippingPlanes = [clip]; shore.clip.value = y - .03; renderer.setRenderTarget(reflRT); renderer.clear(); renderer.render(scene, mir); shore.clip.value = -99; renderer.clippingPlanes = []; renderer.setRenderTarget(null); boat.detail(0); shore.cull(camera);
-  vis.forEach(o => o.visible = true);
+  clip.set(new THREE.Vector3(0, 1, 0), -(y - .03)); renderer.clippingPlanes = [clip]; shore.clip.value = y - .03; shore.above(y - .03); renderer.setRenderTarget(reflRT); renderer.clear(); renderer.render(scene, mir); shore.above(-99); shore.clip.value = -99; renderer.clippingPlanes = []; renderer.setRenderTarget(null); boat.detail(0); shore.cull(camera);
+  vis.forEach(o => o.visible = true); weather.show(true);
 }
 
 // ---- input
 const keys = new Set(), orbit = { yaw: 0, pitch: .2, dist: 9.5, idle: 9 }, free = { on: false, yaw: 0, pitch: 0, speed: 7 }; let helm = false, drag = false, dive = false, wet = false;
 function setFree(on) { free.on = on; if (on) setDash(false); if (on) { const e = new THREE.Euler().setFromQuaternion(camera.quaternion, 'YXZ'); free.yaw = e.y; free.pitch = e.x; } $('#help').classList.remove('dim'); $('#help').innerHTML = on ? HELP_FREE : HELP; }
-const HELP = $('#help').innerHTML, HELP_FREE = 'Free cam: W A S D to fly, drag to look<br>E up, Q down, Shift faster<br>Slows down near things, scroll changes speed<br>G spawns fish<br>F back to the boat<br>Tab hide or show this list';
+const HELP = $('#help').innerHTML, HELP_FREE = 'Free cam: W A S D to fly, drag to look<br>E up, Q down, Shift faster<br>Slows down near things, scroll changes speed<br>G spawns fish (Free Ride)<br>F back to the boat<br>Tab hide or show this list';
 const MOVE = ['KeyW', 'KeyA', 'KeyS', 'KeyD', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Space'];
 // Tab shows or hides the controls list and remembers it. Until it has been used, the list fades out by itself once you drive
 const helpBox = $('#help'); function setHelp(on, save) { helpBox.classList.toggle('on', on); helpBox.classList.toggle('off', !on); if (save) try { localStorage.setItem('showControls', on ? 1 : 0); } catch {} }
 try { const saved = localStorage.getItem('showControls'); if (saved !== null) setHelp(saved === '1'); } catch {}
-addEventListener('keydown', e => { if (e.code === 'Tab' && !inMenu && panel.hidden && !e.altKey && !e.ctrlKey && !e.metaKey) { e.preventDefault(); if (!e.repeat) { const c = helpBox.classList; setHelp(c.contains('off') || !c.contains('on') && (document.body.classList.contains('dash') || +getComputedStyle(helpBox).opacity < .5), true); } return; } if (e.code === 'Escape' && !inMenu) { toMenu(); return; } if (inMenu) return; if (e.target.type === 'range' && e.code.startsWith('Arrow') || e.target.type === 'checkbox' && e.code === 'Space') return; if (e.metaKey || e.ctrlKey) return; if (MOVE.includes(e.code)) { e.preventDefault(); $('#help').classList.add('dim'); } if (e.repeat) return; keys.add(e.code); if (e.code === 'KeyR') boat.reset(); if (e.code === 'KeyG') spawnFish(); if (e.code === 'KeyH') setMarks(!marksIn.checked); if (e.code === 'KeyF') setFree(!free.on); if (e.code === 'KeyV') setDash(!dash.on, true); if (e.code === 'KeyC') { if (dash.on) setDash(false); if (free.on) { setFree(false); return; } helm = !helm; orbit.yaw = 0; orbit.pitch = helm ? .27 : .2; } const n = +e.key; if (n >= 1 && n <= SEA_STATES.length) setSea(n - 1); });
-addEventListener('keyup', e => keys.delete(e.code)); addEventListener('blur', () => keys.clear());
+addEventListener('keydown', e => { if (e.code === 'Tab' && !inMenu && panel.hidden && !e.altKey && !e.ctrlKey && !e.metaKey) { e.preventDefault(); if (!e.repeat) { const c = helpBox.classList; setHelp(c.contains('off') || !c.contains('on') && (document.body.classList.contains('dash') || +getComputedStyle(helpBox).opacity < .5), true); } return; } if (career.open) { if (e.code === 'Escape' || e.code === 'KeyT') { e.preventDefault(); career.open = false; } return; } if (e.code === 'Escape' && !inMenu) { toMenu(); return; } if (inMenu) return; if (e.target.type === 'range' && e.code.startsWith('Arrow') || e.target.type === 'checkbox' && e.code === 'Space') return; if (e.metaKey || e.ctrlKey) return; if (MOVE.includes(e.code)) { e.preventDefault(); $('#help').classList.add('dim'); } if (e.repeat) return; keys.add(e.code); if (e.code === 'Space' && fishing.active && !free.on) fishing.key(true); if (e.code === 'KeyE' && !free.on) fishing.toggle(); if (e.code === 'KeyX') fishing.release(); if (e.code === 'KeyK') turnKey(); if (e.code === 'KeyT') visitShop(); if (!boat.on && !ign && !free.on && !fishing.active && ['KeyW', 'ArrowUp', 'KeyS', 'ArrowDown'].includes(e.code)) say('The engine is off. Press K to start it'); if (e.code === 'KeyR') { fishing.toggle(false); boat.reset(); } if (e.code === 'KeyG') spawnFish(); if (e.code === 'KeyH') setMarks(!marksIn.checked); if (e.code === 'KeyF') setFree(!free.on); if (e.code === 'KeyV') setDash(!dash.on, true); if (e.code === 'KeyC') { if (dash.on) setDash(false); if (free.on) { setFree(false); return; } helm = !helm; orbit.yaw = 0; orbit.pitch = helm ? .27 : .2; } const n = +e.key; if (n >= 1 && n <= SEA_STATES.length) setSea(n - 1); });
+addEventListener('keyup', e => { keys.delete(e.code); if (e.code === 'Space') fishing.key(false); }); addEventListener('blur', () => { keys.clear(); fishing.key(false); });
 const cv = renderer.domElement; cv.addEventListener('pointerdown', e => { if (inMenu) return; drag = true; cv.setPointerCapture(e.pointerId); }); cv.addEventListener('pointerup', () => drag = false); cv.addEventListener('pointercancel', () => drag = false);
 cv.addEventListener('pointermove', e => { if (!drag || dash.on) return; if (free.on) { free.yaw -= e.movementX * .004; free.pitch = clamp(free.pitch - e.movementY * .004, -1.55, 1.55); return; } orbit.yaw -= e.movementX * .005; orbit.pitch = clamp(orbit.pitch + e.movementY * .004, helm ? -.6 : dive ? -1.2 : -.02, 1.35); orbit.idle = 0; });
 cv.addEventListener('wheel', e => { e.preventDefault(); if (inMenu) return; if (free.on) { free.speed = clamp(free.speed * Math.exp(-e.deltaY * .001), .2, 60); return; } orbit.dist = clamp(orbit.dist * Math.exp(e.deltaY * .001), 4.5, 45); }, { passive: false });
@@ -153,29 +153,52 @@ fpsIn.onchange = () => showFps(fpsIn.checked); fpsIn.addEventListener('pointerup
 function countFps(now) { if (fpsOut.hidden) return; fpsN++; if (now - fpsT >= 500) { fpsOut.textContent = Math.round(fpsN * 1000 / (now - fpsT)) + ' fps'; fpsN = 0; fpsT = now; } }
 const dashIn = $('#dashOn'); function setDash(on, tell) { if (on && free.on) setFree(false); dash.set(on); dashIn.checked = on; if (tell) say(on ? 'Dash cam. Press V to go back' : 'Dash cam off'); }
 dashIn.onchange = () => setDash(dashIn.checked, true); dashIn.addEventListener('pointerup', () => setTimeout(() => dashIn.blur()));
-const marksIn = $('#marksOn'); function setMarks(on) { marksIn.checked = on; fish.mark.value = on ? .5 : 0; sharpFish = on; resize(); try { localStorage.setItem('fishMarks', on ? 1 : 0); } catch {} }
+// rain and wind: strong wind on flat water would look wrong, so calm water gets choppy too, and goes back when it clears up
+const rainIn = $('#rainOn'); let calm = -1; function setRain(on, straight) { rainIn.checked = on; weather.set(on, straight); if (on && ocean.state < 3) { calm = ocean.state; setSea(3); } else if (!on) { if (calm >= 0 && ocean.state === 3) setSea(calm); calm = -1; } try { localStorage.setItem('rain', on ? 1 : 0); } catch {} }
+rainIn.onchange = () => setRain(rainIn.checked); rainIn.addEventListener('pointerup', () => setTimeout(() => rainIn.blur()));
+// ---- the fishing business, and the fishing itself
+const career = new Career({ say: t => say(t), bought: k => { if (k === 'boat') useBoat(); } }), fishing = new Fishing({ scene, boat, angler, shoals: fish, ocean, water, shore, spray, wake, gear: () => career.gear(), on: { say: t => say(t), hours: () => hours, landed: c => career.landed(c), keep: c => career.keep(c) } });
+/** the boat you own, with its engine. The power slider only works in Free Ride */
+function useBoat() { const b = career.get('boat'), n = career.free ? 'motorboat' : b.model; if (boat.name !== n) { fishing.toggle(false); boat.setModel(n); } hpIn.disabled = !career.free; setPower(career.free ? Math.max(boat.hp, 300) : b.hp); }
+/** distance from the boat to the dock */
+function toDock() { const D = shore.dock, x = clamp(boat.pos.x, D.x - 29.5, D.x - 4); return Math.hypot(boat.pos.x - x, boat.pos.z - D.z); }
+function visitShop() { if (career.free) { say('The shop is part of Go Fishing, on the main menu'); return; } if (toDock() > 14) { say('Come to the dock to sell fish and shop'); return; } if (Math.abs(boat.speed) > 2.5) { say('Slow down at the dock first'); return; } fishing.toggle(false); keys.clear(); panel.hidden = true; career.open = true; }
+// starting the engine: the key goes in, turns to start, the engine fires and the key springs back. The skiff has a pull cord
+let ign = null; function turnKey() { if (ign || free.on) return; if (fishing.active) { say('Put the rod away first (E)'); return; } if (boat.on) { boat.on = false; ign = { t: 0, off: true }; say('Engine off'); } else ign = { t: 0 }; }
+function ignition(dt) {
+  if (!ign) return; const i = ign, t = i.t += dt, s = (a, b) => THREE.MathUtils.smoothstep(t, a, b), key = boat.name === 'motorboat';
+  if (i.off) { if (!key) { ign = null; return; } angler.reach = s(0, .35) * (1 - s(1.1, 1.5)); boat.keyTurn = 1 - s(.35, .55); boat.keyIn = 1 - s(.75, 1.0); if (t > 1.5) ign = null; return; }
+  const at = key ? 1.25 : .75, fire = at + (key ? .84 : .66); if (key) { angler.reach = s(0, .38) * (1 - s(fire + .3, fire + .8)); boat.keyIn = s(.38, .68); boat.keyTurn = s(.80, .95) + s(at - .1, at) * (1 - s(fire + .05, fire + .2)); } else angler.reach = s(0, .5) * .6 + s(at, at + .22) * .4 - s(fire, fire + .5);
+  if (!i.lit && t > at) { i.lit = true; boat.crank = true; engine.ignite(key ? 1 : 1.25); } if (!boat.on && t > fire) { boat.on = true; boat.crank = false; boat.rpm = 1500; } if (t > fire + .9) { angler.reach = 0; ign = null; }
+}
+function play(freeRide) {
+  career.free = freeRide; inMenu = false; keys.clear(); panel.hidden = true; mainMenu.show(false); document.activeElement?.blur(); $('#help').classList.remove('dim'); useBoat(); ign = null; boat.on = boat.crank = false; boat.keyIn = boat.keyTurn = 0; career.show(); if (!freeRide && !career.level('finder') && marksIn.checked) setMarks(false);
+  if (!freeRide) { const D = shore.dock; boat.pos.set(D.x - 34, 0, D.z + 7); boat.q.setFromAxisAngle(UP, Math.PI / 2); boat.reset(); focus.copy(boat.pos); heading = Math.PI / 2; menuMix = 0; } say(boat.name === 'skiff' ? 'Press K to pull the cord, or E to fish right here' : 'Press K to put the key in and start the engine');
+}
+const marksIn = $('#marksOn'); function setMarks(on) { if (on && !career.free && !career.level('finder')) { marksIn.checked = false; say('You need the fish finder from the shop'); return; } marksIn.checked = on; fish.mark.value = on ? .5 : 0; sharpFish = on; resize(); try { localStorage.setItem('fishMarks', on ? 1 : 0); } catch {} }
 let marksSaved = false; try { marksSaved = localStorage.getItem('fishMarks') === '1'; } catch {} setMarks(marksSaved); marksIn.onchange = () => setMarks(marksIn.checked); marksIn.addEventListener('pointerup', () => setTimeout(() => marksIn.blur()));
 // fish spawner: drops a school in front of the free cam, or just ahead of the boat
 const fishIn = $('#fishN'), fishOut = $('#fishOut'), note = $('#note'); let noteT = 0; function say(t) { note.textContent = t; note.hidden = false; clearTimeout(noteT); noteT = setTimeout(() => { note.hidden = true; }, 2200); }
 function spawnFish(n = +fishIn.value) {
+  if (!career.free) { say('Spawning fish only works in Free Ride'); return 0; }
   const d = new THREE.Vector3(0, 0, -1), a = free.on; d.applyQuaternion(a ? camera.quaternion : boat.q); const p = d.multiplyScalar(a ? 4 : 9).add(a ? camera.position : boat.pos), got = fish.spawn(n, p.x, p.z, a ? p.y : undefined);
-  say(got ? `Added ${got} fish. ${fish.spawned} spawned so far` : fish.list.length >= 400 ? 'That is the most fish the game can hold' : fish.trough > 2 ? 'Too shallow for fish in waves this big' : 'Too shallow for fish here'); return got;
+  say(got ? `Added ${got}: ${fish.last.name.toLowerCase()}. ${fish.spawned} spawned so far` : fish.size >= 400 ? 'That is the most fish the game can hold' : fish.trough > 2 ? 'Too shallow for fish in waves this big' : 'Too shallow for fish here'); return got;
 }
 fishIn.oninput = () => { fishOut.textContent = fishIn.value; }; fishIn.addEventListener('pointerup', () => fishIn.blur()); $('#fishAdd').onclick = e => { spawnFish(); e.currentTarget.blur(); }; $('#fishClear').onclick = e => { const n = fish.spawned; fish.clear(); say(n ? `Removed ${n} spawned fish` : 'No spawned fish to remove'); e.currentTarget.blur(); };
 const seaBtns = SEA_STATES.map((s, i) => { const b = document.createElement('button'); b.textContent = s.name; b.onclick = () => { setSea(i); b.blur(); }; $('#sea').append(b); return b; });
-function setSea(i) { ocean.setState(i); shore.uniforms.uSurf.value = SURF_H[i]; seaBtns.forEach((b, j) => b.setAttribute('aria-pressed', j === i)); } setSea(2);
+function setSea(i) { ocean.setState(i); shore.uniforms.uSurf.value = SURF_H[i]; seaBtns.forEach((b, j) => b.setAttribute('aria-pressed', j === i)); } setSea(2); try { if (localStorage.getItem('rain') === '1') setRain(true, true); } catch {}
 
 const waterBtns = WATERS.map((w, i) => { const b = document.createElement('button'); b.textContent = w.name; b.onclick = () => { setWater(i); b.blur(); }; $('#water').append(b); return b; });
 function setWater(i) { water.setWater(i); waterBtns.forEach((b, j) => b.setAttribute('aria-pressed', j === i)); } setWater(0);
 
 // ---- main menu: the boat runs a wide circle in open water, seen from ahead on its left side
 let inMenu = false, menuMix = 0; const CIRCLE = { x: -75, z: 30, r: 68 }, menuQ = new THREE.Quaternion(), menuM = new THREE.Matrix4(), menuEye = new THREE.Vector3(), UP = new THREE.Vector3(0, 1, 0);
-const mainMenu = createMenu($('#main'), { play: () => { inMenu = false; keys.clear(); panel.hidden = true; mainMenu.show(false); document.activeElement?.blur(); $('#help').classList.remove('dim'); }, settings: () => { panel.hidden = !panel.hidden; }, controls: v => { if (v) panel.hidden = true; }, log: v => { if (v) panel.hidden = true; } });
+const mainMenu = createMenu($('#main'), { play: () => play(false), free: () => play(true), settings: () => { panel.hidden = !panel.hidden; }, controls: v => { if (v) panel.hidden = true; }, log: v => { if (v) panel.hidden = true; } });
 // the menu camera drifts a little toward the mouse
 const drift = { x: 0, y: 0, tx: 0, ty: 0 }, still = matchMedia('(prefers-reduced-motion: reduce)');
 addEventListener('pointermove', e => { if (inMenu) { drift.tx = e.clientX / innerWidth * 2 - 1; drift.ty = e.clientY / innerHeight * 2 - 1; } }); document.addEventListener('pointerleave', () => { drift.tx = drift.ty = 0; });
 function toMenu(quick) {
-  if (free.on) setFree(false); setDash(false); helm = false; inMenu = true; keys.clear(); panel.hidden = true; menuBtn.setAttribute('aria-expanded', false); mainMenu.show(true); orbit.yaw = 0; orbit.pitch = .2; orbit.dist = 9.5;
+  fishing.toggle(false); career.open = false; ign = null; angler.reach = 0; boat.on = true; boat.crank = false; boat.keyIn = boat.keyTurn = 1; if (free.on) setFree(false); setDash(false); helm = false; inMenu = true; keys.clear(); panel.hidden = true; menuBtn.setAttribute('aria-expanded', false); mainMenu.show(true); orbit.yaw = 0; orbit.pitch = .2; orbit.dist = 9.5;
   const d = Math.hypot(boat.pos.x - CIRCLE.x, boat.pos.z - CIRCLE.z); if (quick || Math.abs(d - CIRCLE.r) > 30) { boat.pos.set(CIRCLE.x + CIRCLE.r, 0, CIRCLE.z); boat.q.identity(); boat.reset(); boat.vel.set(0, 0, -12); boat.throttle = 1; heading = 0; focus.copy(boat.pos); }
 }
 $('#toMain').onclick = () => toMenu();
@@ -197,7 +220,7 @@ function room(p) {
   if (p.y < 14) for (const n in shore.kinds) { const k = shore.kinds[n], q = k.list[0]; if (q) d = Math.min(d, Math.max(q.d - k.r * .6, .15)); }                       // the lists are kept nearest first
   return Math.max(d, 0);
 }
-let heading = 0; const focus = boat.pos.clone(), fw = new THREE.Vector3(), eye = new THREE.Vector3(), aim = new THREE.Vector3();
+let heading = 0; const focus = boat.pos.clone(), fw = new THREE.Vector3(), eye = new THREE.Vector3(), aim = new THREE.Vector3(), aimS = new THREE.Vector3(); let showK = 0;
 function updateCamera(dt) {
   camera.near = .15;
   fw.set(0, 0, -1).applyQuaternion(boat.q); const hd = Math.atan2(-fw.x, -fw.z); let d = hd - heading; d = Math.atan2(Math.sin(d), Math.cos(d)); heading += d * (1 - Math.exp(-dt * 2.4));
@@ -208,9 +231,12 @@ function updateCamera(dt) {
   } else if (dash.on && !inMenu) {
     dash.aim(camera, dt);
   } else if (helm) {
-    camera.position.copy(eye.set(.42, 1.52, .42).applyQuaternion(boat.q).add(boat.group.position)); const q = new THREE.Quaternion().setFromEuler(new THREE.Euler(-orbit.pitch, orbit.yaw, 0, 'YXZ')); camera.quaternion.copy(boat.q).multiply(q); camera.fov = 68;
+    camera.near = .05; camera.position.copy(eye.copy(angler.eye).applyQuaternion(boat.q).add(boat.group.position)); const q = new THREE.Quaternion().setFromEuler(new THREE.Euler(-orbit.pitch, orbit.yaw, 0, 'YXZ')); camera.quaternion.copy(boat.q).multiply(q); camera.fov = 68;
+  } else if (fishing.active) {                                             // over the shoulder of whoever is fishing
+    if (fishing.state === 'fight' && !drag && orbit.idle > .6) { let d = fishing.ang - heading - orbit.yaw; orbit.yaw += Math.atan2(Math.sin(d), Math.cos(d)) * (1 - Math.exp(-dt * 1.6)); } showK += ((fishing.state === 'land' ? 1 : 0) - showK) * (1 - Math.exp(-dt * 3)); const a = heading + orbit.yaw + 2.75 * showK, c = Math.cos(orbit.pitch), r = mix(clamp(orbit.dist * .36, 1.9, 9), 1.75, showK);      // comes round to the front to show the catch
+    aim.copy(angler.eye).applyQuaternion(boat.q).add(boat.group.position); const m = aimS.lengthSq() ? aimS.lerp(aim, 1 - Math.exp(-dt * 5)) : aimS.copy(aim); eye.set(Math.sin(a) * c + Math.cos(a) * .22, Math.sin(orbit.pitch) * (1 - .8 * showK), Math.cos(a) * c - Math.sin(a) * .22).multiplyScalar(r).add(m); eye.y += .12; keepClear(eye, .3); camera.position.copy(eye); aim.set(m.x - Math.sin(a) * 3 + Math.cos(a) * .3, m.y - .25 - mix(Math.sin(orbit.pitch) * 2.2, .35, showK), m.z - Math.cos(a) * 3 - Math.sin(a) * .3); camera.lookAt(aim); camera.fov = 55;
   } else {
-    focus.x = boat.pos.x; focus.z = boat.pos.z; focus.y += (boat.pos.y - focus.y) * (1 - Math.exp(-dt * 4)); const a = heading + orbit.yaw, c = Math.cos(orbit.pitch), r = orbit.dist + clamp(boat.speed, 0, 22) * .10;
+    aimS.set(0, 0, 0); focus.x = boat.pos.x; focus.z = boat.pos.z; focus.y += (boat.pos.y - focus.y) * (1 - Math.exp(-dt * 4)); const a = heading + orbit.yaw, c = Math.cos(orbit.pitch), r = orbit.dist + clamp(boat.speed, 0, 22) * .10;
     eye.set(Math.sin(a) * c, Math.sin(orbit.pitch), Math.cos(a) * c).multiplyScalar(r).add(focus); eye.y += .55; keepClear(eye, .45);
     camera.position.copy(eye); aim.copy(focus); aim.y += .75 - clamp(-orbit.pitch * 2, 0, .9); camera.lookAt(aim); camera.fov = 52 + clamp(boat.speed, 0, 22) * .35 + clamp(boat.speed - 22, 0, 30) * .22;
   }
@@ -222,15 +248,15 @@ function updateCamera(dt) {
   }
   const v = window.game?.view; if (v) { camera.position.set(...v.p); camera.lookAt(...v.t); camera.fov = 52; }   // fixed camera for tests
   camera.updateProjectionMatrix(); if (menuMix > 0 && !v) { camera.projectionMatrix.elements[8] = -.36 * menuMix * menuMix * (3 - 2 * menuMix); camera.projectionMatrixInverse.copy(camera.projectionMatrix).invert(); }   // boat to the right, room for the signs
-  camera.updateMatrixWorld(); const c = camera.position; wet = !helm && !dash.on && c.y < ocean.sample(c.x, c.z, 0, [0, 0])[0];
+  camera.updateMatrixWorld(); const c = camera.position; angler.head.visible = !helm || free.on || inMenu; wet = !helm && !dash.on && c.y < ocean.sample(c.x, c.z, 0, [0, 0])[0];
 }
 
 // ---- main loop
 let auto = null;                                                        // used by automated tests
 function tick(dt) {
   const k = (...c) => c.some(x => keys.has(x)) ? 1 : 0;
-  boat.input.throttle = auto ? auto.throttle : inMenu ? clamp((16.5 - boat.vel.length()) / 2, .15, 1) : free.on ? 0 : k('KeyW', 'ArrowUp') - k('KeyS', 'ArrowDown', 'Space'); boat.input.steer = auto ? auto.steer : inMenu ? autopilot() : free.on ? 0 : k('KeyA', 'ArrowLeft') - k('KeyD', 'ArrowRight');
-  ocean.update(dt); boat.update(dt); breakers.update(dt, camera.position); spray.update(dt); bubbles.update(dt, boat); fish.update(dt, boat); wake.update(dt, ocean.time, boat.wakeInfo); trail.update(dt, ocean.time, boat.wakeInfo);
+  boat.input.throttle = auto ? auto.throttle : inMenu ? clamp((16.5 - boat.vel.length()) / 2, .15, 1) : free.on || fishing.active || career.open ? 0 : k('KeyW', 'ArrowUp') - k('KeyS', 'ArrowDown', 'Space'); boat.input.steer = auto ? auto.steer : inMenu ? autopilot() : free.on || fishing.active || career.open ? 0 : k('KeyA', 'ArrowLeft') - k('KeyD', 'ArrowRight');
+  if (auto?.throttle) boat.on = true; ocean.update(dt); ignition(dt); boat.update(dt); fishing.update(dt, heading + orbit.yaw, free.on ? 0 : k('KeyD', 'ArrowRight') - k('KeyA', 'ArrowLeft'), inMenu); angler.update(dt, fishing.pose, helm && !fishing.active ? clamp(orbit.yaw, -1.2, 1.2) * .9 : 0); fishing.draw(dt); if (!career.free) career.work(dt); breakers.update(dt, camera.position); spray.update(dt); bubbles.update(dt, boat, dive || free.on || wet); fish.update(dt, boat); wake.update(dt, ocean.time, boat.wakeInfo); trail.update(dt, ocean.time, boat.wakeInfo);
 }
 const veilC = new THREE.Color();
 function underLight() {                                                  // the colour everything fades to down there; same sums as veil() in water.js
@@ -238,14 +264,14 @@ function underLight() {                                                  // the 
   veilC.setRGB(f(a.x, s.x, sky.amb.x ?? sky.amb.r, sky.sunC.r), f(a.y, s.y, sky.amb.y ?? sky.amb.g, sky.sunC.g), f(a.z, s.z, sky.amb.z ?? sky.amb.b, sky.sunC.b)); scene.fog.color.copy(veilC); scene.fog.density = .55 * (a.y + s.y); renderer.setClearColor(veilC, 1); shore.cull(camera);
 }
 function draw(dt) {
-  if (timeDirty) { timeDirty = false; applyTime(true); sharpen = .2; } else if (sharpen > 0 && (sharpen -= dt) <= 0) applyTime(false);
-  water.deepen(SEA_STATES[ocean.state].deep || 1, dt); shore.sea(SEA_STATES[ocean.state].big || 0, water.uniforms.uBed.value, dt); updateCamera(dt); water.update(camera); const u = water.uniforms; u.uBoat.value.copy(boat.group.position); u.uFwd.value.set(boat.wakeInfo.fx, boat.wakeInfo.fz); u.uTime.value = ocean.time;
+  if (weather.update(dt, camera)) { applyTime(true); sharpen = .8; } else if (timeDirty) { timeDirty = false; applyTime(true); sharpen = .2; } else if (sharpen > 0 && (sharpen -= dt) <= 0) applyTime(false);
+  water.deepen(SEA_STATES[ocean.state].deep || 1, dt); shore.sea(SEA_STATES[ocean.state].big || 0, water.uniforms.uBed.value, dt); updateCamera(dt); water.update(camera); const u = water.uniforms; u.uBoat.value.copy(boat.group.position); u.uFwd.value.set(boat.wakeInfo.fx, boat.wakeInfo.fz); u.uBS.value = boat.wakeInfo.s; u.uTime.value = ocean.time;
   dash.pass.enabled = dash.on && menuMix < .02; dash.update(camera, dt, hours); sun.target.position.copy(boat.pos); sun.position.copy(boat.pos).addScaledVector(SUN, 20);
-  if (sharpen <= 0) shore.shadows(); water.under(wet, camera); breakers.mesh.visible = !wet; shore.under.value = wet ? 1 : 0; spray.mesh.visible = sky.dome.visible = !wet; bubbles.show(wet); fish.show(camera); fish.group.visible = wet; if (wet) underLight(); else { scene.fog.density = 0; boatPasses(); } renderer.shadowMap.needsUpdate = true; output.uniforms.uGlow.value = bloom.enabled ? 1 : 0; if (fish.mark.value) { const r = Math.max(1.6, innerHeight * ratio / 480); output.uniforms.uLine.value.set(r / (innerWidth * ratio), r / (innerHeight * ratio)); } else output.uniforms.uLine.value.set(0, 0); composer.render(dt);
+  if (sharpen <= 0) shore.shadows(); water.under(wet, camera); breakers.mesh.visible = !wet; shore.under.value = wet ? 1 : 0; spray.mesh.visible = sky.dome.visible = !wet; bubbles.show(wet); fish.show(camera); fish.group.visible = wet; if (wet) { weather.show(false); underLight(); } else { scene.fog.density = 0; boatPasses(); } renderer.shadowMap.needsUpdate = true; output.uniforms.uGlow.value = bloom.enabled ? 1 : 0; if (fish.mark.value) { const r = Math.max(1.6, innerHeight * ratio / 480); output.uniforms.uLine.value.set(r / (innerWidth * ratio), r / (innerHeight * ratio)); } else output.uniforms.uLine.value.set(0, 0); composer.render(dt);
   engine.update(boat, camera, wet, inMenu);
-  $('#kn').textContent = Math.abs(boat.speed * 1.94384).toFixed(0); const t = boat.throttle; $('#thr i').style.cssText = `transform:scaleX(${Math.abs(t)});background:${t < 0 ? '#ffb25c' : '#fff'}`; $('#gear').textContent = t > .03 ? 'Forward' : t < -.03 ? 'Reverse' : 'Neutral';
+  $('#kn').textContent = Math.abs(boat.speed * 1.94384).toFixed(0); const t = boat.throttle; $('#thr i').style.cssText = `transform:scaleX(${Math.abs(t)});background:${t < 0 ? '#ffb25c' : '#fff'}`; { const n = !inMenu && !career.free && !career.open && !fishing.active && toDock() < 14 && Math.abs(boat.speed) < 2.5; if (tip.hidden === n) tip.hidden = !n; } $('#gear').textContent = !boat.on ? 'Engine off' : t > .03 ? 'Forward' : t < -.03 ? 'Reverse' : 'Neutral';
 }
-let last = 0;
+const tip = $('#tip'); let last = 0;
 // Sharpness serves smoothness: 60 frames a second comes first. Late frames bring it down one step at once; it only goes back up after a long clean run,
 // and it remembers the step that was too much, so it does not keep trying it and stuttering.
 const STEPS = [.7, .8, .9, 1].map(x => x * RMAX), top = STEPS.length - 1, pace = { n: 0, late: 0, sum: 0, clean: 0, ceil: top, floor: 0, hold: 0, wait: 120, skip: 30, ms: 16.7 };   // never below 70% of full Retina: lower looks blocky
@@ -265,4 +291,4 @@ function frame(now) {
 }
 toMenu(true); menuMix = 1; await step_(.85); for (let i = 0; i < 150; i++) { tick(1 / 60); if (i % 30 === 29) await step_(.85 + .11 * (i + 1) / 150); }                                 // the boat is already up to speed when the picture appears
 draw(1 / 60); await step_(1); $('#load').remove(); requestAnimationFrame(frame);
-window.game = { breakers, dash, setDash, engine, toMenu, menu: () => [inMenu, menuMix], free, setFree, setDive, isWet: () => wet, sharpness, setStep, pace, STEPS, shore, composer, bloom, reflRT, refrRT, scene, setWater, setPower, setTime, setBloom, sky,  stats: () => ({ ms: pace.ms, ratio }),  boat, ocean, wake, water, camera, orbit, renderer, spray, bubbles, fish, spawnFish, setMarks, setSea, run(sec, input, dt = 1 / 60) { auto = input || null; for (let t = 0; t < sec; t += dt) { tick(dt); updateCamera(dt); } draw(dt); auto = null; } };
+window.game = { angler, fishing, career, play, turnKey, visitShop, weather, setRain, breakers, dash, setDash, engine, toMenu, menu: () => [inMenu, menuMix], free, setFree, setDive, isWet: () => wet, sharpness, setStep, pace, STEPS, shore, composer, bloom, reflRT, refrRT, scene, setWater, setPower, setTime, setBloom, sky,  stats: () => ({ ms: pace.ms, ratio }),  boat, ocean, wake, trail, water, camera, orbit, renderer, spray, bubbles, fish, spawnFish, setMarks, setSea, run(sec, input, dt = 1 / 60) { auto = input || null; for (let t = 0; t < sec; t += dt) { tick(dt); updateCamera(dt); } draw(dt); auto = null; } };

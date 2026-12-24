@@ -83,13 +83,13 @@ class CpuField {
     for (const j of this.rows) this.fft1(d, 4 * j * M, 4, 4);
     this.fft1(d, 0, 4 * M, 4 * M);
   }
-  /** adds [h, Dx, Dz, dh/dt] at undisplaced x,z using Catmull-Rom interpolation */
-  add(x, z, out) {
+  /** adds [h, Dx, Dz, dh/dt] at undisplaced x,z using Catmull-Rom interpolation. late = seconds since this field was worked out */
+  add(x, z, out, late) {
     const { M, d, L } = this, mk = M - 1, fx = x / L * M, fz = z / L * M, ix = Math.floor(fx), iz = Math.floor(fz), tx = fx - ix, tz = fz - iz;
     const wx = cr(tx, W1), wz = cr(tz, W2);
     for (let j = 0; j < 4; j++) for (let i = 0; i < 4; i++) {
       const o = 4 * (((iz + j - 1) & mk) * M + ((ix + i - 1) & mk)), w = wx[i] * wz[j];
-      out[0] += d[o] * w; out[1] += d[o + 1] * w; out[2] += d[o + 2] * w; out[3] += d[o + 3] * w;
+      out[0] += (d[o] + d[o + 3] * late) * w; out[1] += d[o + 1] * w; out[2] += d[o + 2] * w; out[3] += d[o + 3] * w;
     }
   }
 }
@@ -165,8 +165,9 @@ export class Ocean {
       this.apply(this.now);
     }
     this.spec.uniforms.uT.value = this.time; pass(this.renderer, this.spec, this.work[0]); const r = this.fft.run(this.renderer, this.work[0], this.work[1], 1);
+    this.turn ^= 1;                                                     // the long and the medium waves take turns; in between, the water carries on at the speed it had
     this.casc.forEach((c, i) => {
-      if (c.field) c.field.update(this.time);
+      if (c.field && (i === this.turn || c.field.when === undefined)) { c.field.update(this.time); c.field.when = this.time; }
       const u = this.asm.uniforms; u.uTile.value = i;
       u.t0.value = r.textures[0]; u.t1.value = r.textures[1]; u.tPrev.value = c.out[c.cur].textures[0]; u.uDt.value = dt; u.uChop.value = this.chop; u.uThr.value = [.84, .57, -9][i];
       c.cur ^= 1; pass(this.renderer, this.asm, c.out[c.cur]);
@@ -178,7 +179,7 @@ export class Ocean {
   sample(x, z, ahead, out, iter = 2) {
     let qx = x, qz = z; const t = TMP, f0 = this.casc[0].field, f1 = this.casc[1].field;
     for (let i = 0; ; i++) {
-      t[0] = t[1] = t[2] = t[3] = 0; f0.add(qx, qz, t); f1.add(qx, qz, t); t[1] *= this.chop; t[2] *= this.chop;
+      t[0] = t[1] = t[2] = t[3] = 0; f0.add(qx, qz, t, this.time - f0.when); f1.add(qx, qz, t, this.time - f1.when); t[1] *= this.chop; t[2] *= this.chop;
       if (i === iter) break; qx = x - t[1]; qz = z - t[2];               // undo the horizontal (choppy) displacement
     }
     const m = this.damp ? this.damp(x, z) : 1; out[0] = (t[0] + t[3] * ahead) * m; out[1] = t[3] * m; if (this.surf) { const T = this.time + ahead, y = this.surf(x, z, T); if (y) { out[0] += y; out[1] += (this.surf(x, z, T + .02) - y) / .02; } } return out;
