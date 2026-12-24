@@ -2,7 +2,7 @@
 // that swells, thins out and drifts with the wind. Everything that lands leaves foam.
 import * as THREE from 'three';
 import { SUN } from './sky.js';
-const MAX = 9000, S = 14, SHEETS = 700, MISTS = 260;                     // x y z | vx vy vz | age life size kind | tile turn surface strength
+const MAX = 9000, S = 14, SHEETS = 900, MISTS = 420;                     // x y z | vx vy vz | age life size kind | tile turn surface strength
 export class Spray {
   constructor(ocean, wake, sky, water) {
     this.ocean = ocean; this.wake = wake; this.n = 0; this.d = new Float32Array(MAX * S); this.count = [0, 0, 0]; this.order = new Uint16Array(MAX); this.key = new Float32Array(MAX); this.frame = 0;

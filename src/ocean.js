@@ -5,11 +5,14 @@ import * as THREE from 'three';
 import { FFT, pass, simMaterial, target } from './gpu.js';
 
 const G = 9.81, N = 256, TAU = Math.PI * 2;
+// still: no wind waves at all. gain: taller waves than the wind alone would make. deep: how much deeper the open water gets, so the troughs do not reach the bottom. chop: how far the water is drawn toward the crests, which makes them sharper and the troughs flatter (1 is plain theory). big: how far the deepest troughs reach below still water, in metres; in shallow water the waves are kept small enough not to dig into the bottom
 export const SEA_STATES = [
-  { name: 'Glassy', wind: 2.6, fetch: 1200 },
-  { name: 'Lake', wind: 5.2, fetch: 5000 },
-  { name: 'Choppy', wind: 8.5, fetch: 16000 },
-  { name: 'Rough', wind: 12.5, fetch: 60000 },
+  { name: 'Glassy', wind: 0, fetch: 1, still: true },
+  { name: 'Calm', wind: 2.6, fetch: 1200 },
+  { name: 'Lake', wind: 5.2, fetch: 5000, chop: 1.1 },
+  { name: 'Choppy', wind: 8.5, fetch: 16000, chop: 1.25 },
+  { name: 'Rough', wind: 12.5, fetch: 60000, chop: 1.3, big: 1.9 },
+  { name: 'Stormy', wind: 24, fetch: 150000, gain: 2.6, deep: 4, big: 8 },
 ];
 const CASCADES = [
   { L: 256, kMin: 0, kMax: TAU / 8, cpu: 128 },
@@ -27,13 +30,14 @@ function spread(theta, s) {
   return n * Math.pow(Math.abs(Math.cos(theta / 2)), 2 * s);
 }
 function spectrum(kx, kz, sea) {                       // energy density S(kx,kz)
+  if (sea.still) return 0;
   const k = Math.hypot(kx, kz), w = Math.sqrt(G * k);
   const wp = 22 * Math.cbrt(G * G / (sea.wind * sea.fetch)), alpha = .076 * Math.pow(sea.wind ** 2 / (sea.fetch * G), .22);
   const sig = w <= wp ? .07 : .09, r = Math.exp(-((w - wp) ** 2) / (2 * sig * sig * wp * wp));
   const S = alpha * G * G / w ** 5 * Math.exp(-1.25 * (wp / w) ** 4) * Math.pow(3.3, r);
   const q = w / wp, s = Math.max(.75, q < 1 ? 6.97 * q ** 4.06 : 9.77 * q ** -2.3);
   let th = Math.atan2(kz, kx) - WIND_DIR; th = Math.atan2(Math.sin(th), Math.cos(th));
-  return S * spread(th, s) * (G / (2 * w)) / k;
+  return S * spread(th, s) * (G / (2 * w)) / k * (sea.gain || 1);
 }
 
 // ------------------------------------------------------------------ CPU field
@@ -117,13 +121,13 @@ export class Ocean {
         o1 = vec4(k.x*ih + mi(k.y*ih), -k.x*u.x*h + mi(-k.y*u.y*h));
       }`, { tH0: { value: this.casc.map(c => c.tex) }, uT: { value: 0 }, uLs: { value: this.casc.map(c => c.L) } });
     this.asm = simMaterial(`
-      uniform sampler2D t0, t1, tPrev; uniform float uDt, uThr; uniform int uTile; layout(location=0) out vec4 o0; layout(location=1) out vec4 o1;
+      uniform sampler2D t0, t1, tPrev; uniform float uDt, uThr, uChop; uniform int uTile; layout(location=0) out vec4 o0; layout(location=1) out vec4 o1;
       void main(){
-        ivec2 p = ivec2(gl_FragCoord.xy); ivec2 q = p+ivec2(uTile*${N},0); vec4 a = texelFetch(t0,q,0), b = texelFetch(t1,q,0);
+        ivec2 p = ivec2(gl_FragCoord.xy); ivec2 q = p+ivec2(uTile*${N},0); vec4 a = texelFetch(t0,q,0), b = texelFetch(t1,q,0); a.yzw *= uChop; b.zw *= uChop;
         float J = (1.+b.z)*(1.+b.w) - a.w*a.w;                          // < 1 where the surface bunches up: breaking crests
         float f = max(texelFetch(tPrev,p,0).a*exp(-uDt/2.8), clamp((uThr-J)*9., 0., 1.));
         o0 = vec4(a.y, a.x, a.z, f); o1 = b;
-      }`, { t0: { value: null }, t1: { value: null }, tPrev: { value: null }, uDt: { value: 0 }, uThr: { value: .5 }, uTile: { value: 0 } });
+      }`, { t0: { value: null }, t1: { value: null }, tPrev: { value: null }, uDt: { value: 0 }, uThr: { value: .5 }, uChop: { value: 1 }, uTile: { value: 0 } });
     this.uniforms = {
       tDisp: { value: [] }, tSlope: { value: [] }, uL: { value: CASCADES.map(c => c.L) }, uVar: { value: [0, 0, 0] },
     };
@@ -150,13 +154,13 @@ export class Ocean {
       c.tex.needsUpdate = true;
     });
   }
-  build(sea) { this.now = this.compute(sea); this.apply(this.now); }
+  build(sea) { this.chop = this.chopTo = sea.chop || 1; this.now = this.compute(sea); this.apply(this.now); }
   setWind(i) { const v = SEA_STATES[i].wind * .45; this.wind = [Math.cos(WIND_DIR) * v, Math.sin(WIND_DIR) * v]; }      // carries the spray
-  setState(i) { if (i === this.state) return; this.state = i; this.setWind(i); this.from = this.now.map(c => ({ amp: c.amp.slice(), v: c.v })); this.to = this.compute(SEA_STATES[i]); this.blend = 0; }
+  setState(i) { if (i === this.state) return; this.state = i; this.setWind(i); this.from = this.now.map(c => ({ amp: c.amp.slice(), v: c.v })); this.to = this.compute(SEA_STATES[i]); this.chopFrom = this.chop; this.chopTo = SEA_STATES[i].chop || 1; this.blend = 0; }
   update(dt) {
     this.time += dt;
     if (this.blend < 1) {                                               // wind picks up / dies down over a few seconds
-      this.blend = Math.min(1, this.blend + dt / 4); const t = this.blend * this.blend * (3 - 2 * this.blend);
+      this.blend = Math.min(1, this.blend + dt / 4); const t = this.blend * this.blend * (3 - 2 * this.blend); this.chop = this.chopFrom + (this.chopTo - this.chopFrom) * t;
       this.now.forEach((c, i) => { const a = this.from[i], b = this.to[i]; c.v = a.v + (b.v - a.v) * t; for (let j = 0; j < c.amp.length; j++) c.amp[j] = a.amp[j] + (b.amp[j] - a.amp[j]) * t; });
       this.apply(this.now);
     }
@@ -164,7 +168,7 @@ export class Ocean {
     this.casc.forEach((c, i) => {
       if (c.field) c.field.update(this.time);
       const u = this.asm.uniforms; u.uTile.value = i;
-      u.t0.value = r.textures[0]; u.t1.value = r.textures[1]; u.tPrev.value = c.out[c.cur].textures[0]; u.uDt.value = dt; u.uThr.value = [.84, .57, -9][i];
+      u.t0.value = r.textures[0]; u.t1.value = r.textures[1]; u.tPrev.value = c.out[c.cur].textures[0]; u.uDt.value = dt; u.uChop.value = this.chop; u.uThr.value = [.84, .57, -9][i];
       c.cur ^= 1; pass(this.renderer, this.asm, c.out[c.cur]);
       if (i < 2) this.uniforms.tDisp.value[i] = c.out[c.cur].textures[0];   // the finest ripples only tilt the surface
       this.uniforms.tSlope.value[i] = c.out[c.cur].textures[1];
@@ -174,7 +178,7 @@ export class Ocean {
   sample(x, z, ahead, out, iter = 2) {
     let qx = x, qz = z; const t = TMP, f0 = this.casc[0].field, f1 = this.casc[1].field;
     for (let i = 0; ; i++) {
-      t[0] = t[1] = t[2] = t[3] = 0; f0.add(qx, qz, t); f1.add(qx, qz, t);
+      t[0] = t[1] = t[2] = t[3] = 0; f0.add(qx, qz, t); f1.add(qx, qz, t); t[1] *= this.chop; t[2] *= this.chop;
       if (i === iter) break; qx = x - t[1]; qz = z - t[2];               // undo the horizontal (choppy) displacement
     }
     const m = this.damp ? this.damp(x, z) : 1; out[0] = (t[0] + t[3] * ahead) * m; out[1] = t[3] * m; if (this.surf) { const T = this.time + ahead, y = this.surf(x, z, T); if (y) { out[0] += y; out[1] += (this.surf(x, z, T + .02) - y) / .02; } } return out;

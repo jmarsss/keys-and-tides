@@ -5,20 +5,81 @@ const RHO = 1000, G = 9.81, STEP = 1 / 180;
 const COM = new THREE.Vector3(0, .50, 1.0), MASS = 1350, SLAM = .9, INERTIA = new THREE.Vector3(3300, 3700, 820);   // pitch, yaw, roll
 const PROP = new THREE.Vector3(0, -.20, 3.52).sub(COM), CP = .82, clamp = THREE.MathUtils.clamp;
 const v3 = () => new THREE.Vector3();
+// the radio's curly cord at rest, from the radio to the microphone (x starboard, y up, z to the stern), and how many pieces its simulation has
+const CORD = [[-.270, 1.135, -.523], [-.262, 1.100, -.462], [-.235, 1.010, -.402], [-.140, .950, -.385], [-.050, .942, -.420], [-.006, .965, -.490], [0, 1.002, -.528]], CN = 16;
+const onRod = (x, y, z) => y > 1 && Math.abs(z - 1.62 - (y - .83) * .34) < .20 && Math.abs(Math.abs(x) - 1.006 - (y - .83) * .10) < .10, onAerial = (x, y, z) => y > 1.02 && x > .9 && Math.abs(z - 2.715 - (y - 1) * .16) < .10;
+/** A straight rod is modeled with points at its two ends only, so it could not bend. This cuts its long triangles into short ones, no edge longer than `max` metres */
+function refine(g, inside, max) {
+  const P = g.attributes.position, idx = g.index.array, names = Object.keys(g.attributes), A = names.map(n => { const a = g.attributes[n], s = a.isInterleavedBufferAttribute ? a.data.stride : a.itemSize, o = a.isInterleavedBufferAttribute ? a.offset : 0, src = a.isInterleavedBufferAttribute ? a.data.array : a.array, d = []; for (let i = 0; i < a.count; i++) for (let k = 0; k < a.itemSize; k++) d.push(src[i * s + o + k]); return { a, d, n: a.itemSize, T: src.constructor }; });
+  const pos = A[names.indexOf('position')].d, len = (i, j) => Math.hypot(pos[i * 3] - pos[j * 3], pos[i * 3 + 1] - pos[j * 3 + 1], pos[i * 3 + 2] - pos[j * 3 + 2]), mids = new Map(), out = []; let count = P.count, cut = 0;
+  const mid = (i, j) => { const k = i < j ? i + '_' + j : j + '_' + i; let m = mids.get(k); if (m === undefined) { m = count++; for (const q of A) for (let c = 0; c < q.n; c++) q.d.push((q.d[i * q.n + c] + q.d[j * q.n + c]) / 2); mids.set(k, m); } return m; };
+  const split = (a, b, c) => { const x = len(a, b), y = len(b, c), z = len(c, a), m = Math.max(x, y, z); if (m <= max) { out.push(a, b, c); return; } cut++; if (m === x) { const d = mid(a, b); split(a, d, c); split(d, b, c); } else if (m === y) { const d = mid(b, c); split(a, b, d); split(a, d, c); } else { const d = mid(c, a); split(a, b, d); split(d, b, c); } };
+  for (let i = 0; i < idx.length; i += 3) { const t = [idx[i], idx[i + 1], idx[i + 2]]; if (t.every(v => inside(pos[v * 3], pos[v * 3 + 1], pos[v * 3 + 2]))) split(...t); else out.push(...t); }
+  if (!cut) return; A.forEach((q, i) => g.setAttribute(names[i], new THREE.BufferAttribute(new q.T(q.d), q.n, q.a.normalized))); g.setIndex(out);
+}
 
 export class Boat {
   constructor(gltf, ocean, spray, wake) {
     this.ocean = ocean; this.spray = spray; this.wake = wake; spray.boat = this; this.group = gltf.scene; const get = n => gltf.scene.getObjectByName(n);
-    this.motor = get('Outboard'); this.prop = get('Propeller'); this.wheel = get('SteeringWheel'); this.wheelQ = this.wheel.quaternion.clone();
+    this.motor = get('Outboard'); this.rig = get('RigTurn'); this.rigQ = this.rig?.quaternion.clone(); this.prop = get('Propeller'); this.wheel = get('SteeringWheel'); this.wheelQ = this.wheel.quaternion.clone();
     this.dials = Object.fromEntries(['Knots', 'Rpm', 'Trim', 'Fuel', 'Temp', 'Oil'].map(n => { const o = get('Needle' + n); return [n, { o, q: o.quaternion.clone(), v: 0 }]; })); this.card = get('CompassCard'); this.fuel = .82; this.heat = .18;
     this.mask = get('WaterMask'); this.mask.renderOrder = 1; this.mask.material = new THREE.MeshBasicMaterial({ colorWrite: false, side: THREE.DoubleSide });
     const col = get('HullCollider'); col.updateWorldMatrix(true, false); this.buildHull(col); col.removeFromParent();
     this.group.traverse(o => { if (o.isMesh && o !== this.mask) { o.castShadow = o.receiveShadow = true; const m = o.material; m.envMapIntensity = 1; m.side = THREE.DoubleSide; if (m.name === 'NonSkid') { m.polygonOffset = true; m.polygonOffsetFactor = -2; m.polygonOffsetUnits = -8; o.receiveShadow = true; m.side = THREE.FrontSide; } if (m.name === 'Windshield') { m.transparent = true; m.depthWrite = false; o.castShadow = false; m.side = THREE.FrontSide; m.side = THREE.DoubleSide; } } });
-    const small = /Thread|Rope|Needle|Gauge|Screen|NonSkid|TeakSeam/, inside = /Seat|Deck|Teak|Aluminium|Cable|Nav|Lens/; this.small = []; this.inside = [];
+    const small = /Thread|Rope|Needle|Gauge|Screen|NonSkid|TeakSeam|Label|Steel/, inside = /Seat|Deck|Teak|Aluminium|Cable|Nav|Lens|RodCork/; this.small = []; this.inside = [];
     this.group.traverse(o => { if (!o.isMesh || o === this.mask) return; if (small.test(o.material.name) || o.parent === this.wheel || o === this.wheel) { o.castShadow = o.material.name === 'SatinBlack'; this.small.push(o); } else if (inside.test(o.material.name)) this.inside.push(o); });
-    this.pos = v3(); this.vel = v3(); this.q = new THREE.Quaternion(); this.w = v3(); this.throttle = 0; this.steer = 0; this.acc = 0; this.hp = 150; this.tune = { slow: .62, soft: 9, grip: 220, damp: 400 }; this.input = { throttle: 0, steer: 0 };
+    this.loose();
+    this.pos = v3(); this.vel = v3(); this.q = new THREE.Quaternion(); this.w = v3(); this.throttle = 0; this.steer = 0; this.acc = 0; this.hp = 300; this.tune = { slow: .62, soft: 9, grip: 220, damp: 400 }; this.input = { throttle: 0, steer: 0 };
     this.wakeInfo = { x: 0, z: 0, fx: 0, fz: -1, pressure: 0, aft: -2.7, fore: 2, entry: 1, churn: 0, hullFoam: 0, propFoam: 0, steer: 0, fall: 0 };
     this.reset();
+  }
+  /** Loose things on the boat: fishing rods, antenna, the radio's curly cord and the throttle lever. The points of the model are bent by the graphics chip, so it costs next to nothing.
+      Each thing hangs on a spring that is shaken by the boat's own movement. */
+  loose() {
+    const S = () => ({ x: 0, z: 0, vx: 0, vz: 0 }); this.springs = { rodL: S(), rodR: S(), ant: S() }; this.lv = v3(); this.lw = v3();
+    const U = this.bend = { uRodL: { value: new THREE.Vector2() }, uRodR: { value: new THREE.Vector2() }, uAnt: { value: new THREE.Vector2() }, uCord: { value: Array.from({ length: CN + 1 }, v3) }, uLever: { value: 0 } };
+    const code = `
+      { vec3 b = transformed; float side = sign(b.x);
+        // rods: from the holder up. Bends more and more toward the thin tip
+        float rh = (b.y-.95)/1.75; if (rh > 0. && abs(b.z-1.62-(b.y-.83)*.34) < .20 && abs(abs(b.x)-1.006-(b.y-.83)*.10) < .10) { vec2 k = (side > 0. ? uRodR : uRodL)*rh*rh*(1.+.6*rh); transformed.x += k.x; transformed.z += k.y; transformed.y -= dot(k,k)*.45; }
+        // antenna
+        float ah = (b.y-1.02)/2.0; if (ah > 0. && b.x > .90 && abs(b.z-2.715-(b.y-1.0)*.16) < .10) { vec2 k = uAnt*ah*ah; transformed.x += k.x; transformed.z += k.y; transformed.y -= dot(k,k)*.4; }
+        #ifdef CORD
+        // the radio's cord follows its simulated line
+        if (aCord >= 0.) { int i = int(min(aCord,CORD-1.)); transformed += mix(uCord[i],uCord[i+1],aCord-float(i)); }
+        #endif
+        // throttle lever: turns about its drum
+        if (b.x > .655 && b.x < .82 && b.z > -.29 && b.z < -.15 && b.y > .945 && b.y < 1.10) { vec2 o = vec2(.885,-.20), r = b.yz-o; float a = uLever, C = cos(a), D = sin(a); transformed.y = o.x+r.x*C-r.y*D; transformed.z = o.y+r.x*D+r.y*C; }
+      }`;
+    const done = new Map(), line = new THREE.CatmullRomCurve3(CORD.map(p => new THREE.Vector3(...p))).getSpacedPoints(CN * 16), p = v3();
+    this.group.traverse(o => {
+      if (!o.isMesh || !/^BoatBody/.test(o.name)) return; refine(o.geometry, (x, y, z) => onRod(x, y, z) || onAerial(x, y, z), .11); if (o.material.name !== 'Cable') return;
+      const P = o.geometry.attributes.position, at = new Float32Array(P.count).fill(-1); for (let i = 0; i < P.count; i++) { p.fromBufferAttribute(P, i); let d = 4e-4; line.forEach((q, k) => { const e = q.distanceToSquared(p); if (e < d) { d = e; at[i] = k / 16; } }); } o.geometry.setAttribute('aCord', new THREE.BufferAttribute(at, 1));      // which part of the cord each point belongs to
+    });
+    this.cord = Array.from({ length: CN + 1 }, (_, i) => { const r = line[i * 16]; return { r, p: r.clone(), o: r.clone() }; }); this.cordL = this.cord.slice(1).map((n, i) => n.r.distanceTo(this.cord[i].r)); this.cordT = 0; this.shake = v3();
+    this.group.traverse(o => {
+      if (!o.isMesh || !/^BoatBody/.test(o.name) || o.isSkinnedMesh) return; let m = done.get(o.material); if (!m) { m = o.material.clone(); const cord = m.name === 'Cable'; m.onBeforeCompile = s => { Object.assign(s.uniforms, U); s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nuniform vec2 uRodL, uRodR, uAnt; uniform float uLever;' + (cord ? `\n#define CORD ${CN}.\nuniform vec3 uCord[${CN + 1}]; attribute float aCord;` : '')).replace('#include <begin_vertex>', '#include <begin_vertex>' + code); }; m.customProgramCacheKey = () => 'loose' + cord; done.set(o.material, m); } o.material = m;
+    });
+  }
+  /** shake the loose things. Everything is in the boat's own directions: x to starboard, z to the stern */
+  sway(dt) {
+    if (dt <= 0) return; const inv = this.iqs ||= new THREE.Quaternion(), a = this.sa ||= v3(); inv.copy(this.q).invert(); a.copy(this.vel).sub(this.lv).divideScalar(dt); this.lv.copy(this.vel); a.y += G; a.applyQuaternion(inv); a.y -= G; a.clampLength(0, 30); a.copy(this.shake.lerp(a, 1 - Math.exp(-dt * 22)));      // jolts only, without the fine tremble
+    const wx = (this.w.x - this.lw.x) / dt, wz = (this.w.z - this.lw.z) / dt; this.lw.copy(this.w); const h = Math.min(dt, .033), n = 3, wind = clamp(this.speed || 0, 0, 60);
+    const go = (s, k, c, lim, up, gain) => { const fx = clamp(-a.x * gain - clamp(wz, -20, 20) * up * gain * -1, -40, 40) , fz = clamp(-a.z * gain + clamp(wx, -20, 20) * up * gain * -1 - a.y * gain * .35, -40, 40) + wind * gain * .10;
+      for (let i = 0; i < n; i++) { s.vx += (fx - k * s.x - c * s.vx) * h / n; s.vz += (fz - k * s.z - c * s.vz) * h / n; s.x = clamp(s.x + s.vx * h / n, -lim, lim); s.z = clamp(s.z + s.vz * h / n, -lim, lim); } };
+    const S = this.springs, U = this.bend; go(S.rodL, 230, 7, .16, 1.2, 1.0); go(S.rodR, 245, 7, .16, 1.2, 1.0); go(S.ant, 260, 7, .13, 1.2, 1.0); this.swing(dt, a);
+    U.uRodL.value.set(S.rodL.x, S.rodL.z); U.uRodR.value.set(S.rodR.x, S.rodR.z); U.uAnt.value.set(S.ant.x, S.ant.z);
+    this.lever = (this.lever || 0) + (this.throttle * (this.throttle > 0 ? .75 : .6) - (this.lever || 0)) * (1 - Math.exp(-dt * 14)); U.uLever.value = -this.lever;
+  }
+  /** The radio's cord: a chain of small weights, held only where it goes into the radio and the microphone. It stretches a little, and its curls pull it back into shape */
+  swing(dt, a) {
+    const C = this.cord, h = 1 / 120; this.cordT = Math.min(this.cordT + dt, .05);
+    for (; this.cordT >= h; this.cordT -= h) {
+      for (let i = 1; i < CN; i++) { const { p, o, r } = C[i], x = p.x, y = p.y, z = p.z, k = 75, d = .97; p.x += (x - o.x) * d + ((r.x - x) * k - a.x * .6) * h * h; p.y += (y - o.y) * d + ((r.y - y) * k - a.y * .6) * h * h; p.z += (z - o.z) * d + ((r.z - z) * k - a.z * .6) * h * h; o.set(x, y, z); }
+      for (let n = 0; n < 4; n++) for (let i = 0; i < CN; i++) { const p = C[i].p, q = C[i + 1].p, dx = q.x - p.x, dy = q.y - p.y, dz = q.z - p.z, l = Math.hypot(dx, dy, dz) || 1e-6, f = (l - this.cordL[i]) / l * .35, u = i ? 1 : 0, w = i < CN - 1 ? 1 : 0; p.x += dx * f * u; p.y += dy * f * u; p.z += dz * f * u; q.x -= dx * f * w; q.y -= dy * f * w; q.z -= dz * f * w; }
+      for (let i = 1; i < CN; i++) { const { p, r } = C[i]; if (p.z < r.z - .012) p.z = r.z - .012; }      // the dashboard is behind it
+    }
+    C.forEach((n, i) => this.bend.uCord.value[i].copy(n.p).sub(n.r));
   }
   /** leave out what nobody can see: tiny parts in the mirror image (1), the whole cockpit in the view from below (2). 0 = everything */
   detail(k) { for (const o of this.small) o.visible = !k; for (const o of this.inside) o.visible = k < 2; }
@@ -35,7 +96,7 @@ export class Boat {
     const f = v3().set(0, 0, -1).applyQuaternion(this.q); this.q.setFromAxisAngle(new THREE.Vector3(0, 1, 0), Math.atan2(-f.x, -f.z) || 0); this.throttle = 0; this.rpm = 700; this.load = .1; this.propWet = 1;
   }
   update(dt) {
-    this.acc += dt; const i = this.input, n = Math.floor(this.acc / STEP);
+    this.sway(dt); this.acc += dt; const i = this.input, n = Math.floor(this.acc / STEP);
     this.throttle += clamp(i.throttle - this.throttle, -1.6 * dt, 1.1 * dt);
     const sp = this.vel.length(), lim = THREE.MathUtils.lerp(.52, .21, clamp(sp / 18, 0, 1)) * (1 - .55 * clamp((sp - 18) / 22, 0, 1)); const turn = i.steer * lim - this.steer, K = this.tune, ease = clamp(sp / 16, 0, 1), rate = 1.1 - K.slow * ease;
     this.steer += clamp(turn * (1 - Math.exp(-dt * (12 - K.soft * ease))), -rate * dt, rate * dt);                      // at speed the wheel eases back to centre instead of snapping
@@ -73,7 +134,8 @@ export class Boat {
     const r = Boat.r.copy(PROP).applyQuaternion(q); this.ocean.sample(pos.x + r.x, pos.z + r.z, ahead, o); const dp = o[0] - (pos.y + r.y); this.propDepth = dp; const wet = clamp((dp + .12) / .28, 0, 1);
     const dir = Boat.d.set(Math.sin(this.steer), .06, -Math.cos(this.steer)).applyQuaternion(q).normalize(), side = Boat.s.set(Math.cos(this.steer), 0, Math.sin(this.steer)).applyQuaternion(q);
     rel.crossVectors(w, r).add(vel); const s = rel.length(), th = this.throttle, along = rel.dot(dir);
-    const hp = this.hp / 150, T = th >= 0 ? th * 7600 * hp ** .6 * Math.max(0, 1 - along / (31 * hp ** .5)) : th * 2300; this.thrust = T * wet;
+    const hp = this.hp / 150, T = th >= 0 ? th * Math.min(7600 * hp ** .6 * Math.max(0, 1 - along / (31 * hp ** .5)), 17500 + 260 * Math.max(0, along) + 5 * Math.max(0, along - 25) ** 2) : th * 2300;   // the propeller slips when a huge engine is floored from a standstill, so the boat cannot flip over backwards
+    this.thrust = T * wet;
     const vl = rel.dot(side), lift = clamp(-.5 * RHO * .085 * 2.9 * (s + .3) * vl, -.5 * RHO * .085 * 1.1 * s * s - 60, .5 * RHO * .085 * 1.1 * s * s + 60) * wet;
     f.copy(dir).multiplyScalar(T * wet).addScaledVector(side, lift).addScaledVector(rel, -.5 * RHO * .010 * s * wet); F.add(f); Tq.add(Boat.e1.crossVectors(r, f));
     // automatic trim tabs: above planing speed they hold the bow near 3 degrees and calm the roll
@@ -151,12 +213,13 @@ export class Boat {
     const want = Math.min(7000, 700 + th ** .9 * (4100 + (1200 + 750 * clamp((this.hp - 150) / 450, 0, 1)) * run) + (1 - wet) * th * 1500);          // the propeller slips less as the boat gets going, and races when it leaves the water
     this.rpm += (want - this.rpm) * (1 - Math.exp(-dt * (want > this.rpm ? 3.2 + 6 * (1 - wet) : 2.8))); this.load += (clamp(th * (1.05 - .30 * run) * (.25 + .75 * wet) + .06, 0, 1) - this.load) * (1 - Math.exp(-dt * 9));
     this.fuel = Math.max(.02, this.fuel - dt * 1.02e-4 * (this.hp / 150) * (.03 + this.load * this.rpm / 6000)); this.heat += (.44 + .10 * this.load - this.heat) * (1 - Math.exp(-dt / 40));     // about two hours flat out on a tank at 150 hp
-    const show = { Knots: Math.abs(Vf) * 1.94384 / 60, Rpm: this.rpm / 7000, Trim: (pitch * 57.3 + 3) / 14, Fuel: this.fuel, Temp: this.heat, Oil: .22 + .50 * Math.sqrt(this.rpm / 6000) };
+    const show = { Knots: Math.abs(Vf) * 1.94384 / 240, Rpm: this.rpm / 7000, Trim: (pitch * 57.3 + 3) / 14, Fuel: this.fuel, Temp: this.heat, Oil: .22 + .50 * Math.sqrt(this.rpm / 6000) };
     for (const n in show) { const d = this.dials[n]; d.v += (clamp(show[n], 0, 1.02) - d.v) * (1 - Math.exp(-dt * (n === 'Trim' ? 3 : 8))); d.o.quaternion.copy(d.q).multiply(Boat.iq.setFromAxisAngle(Boat.e1.set(0, 1, 0), -d.v * 4.712389)); }
   }
   post(dt, n) {
     const g = this.group; g.quaternion.copy(this.q); g.position.copy(this.pos).sub(Boat.r.copy(COM).applyQuaternion(this.q));
-    this.motor.rotation.y = -this.steer; this.prop.rotation.z += this.throttle * 42 * dt; this.wheel.quaternion.copy(this.wheelQ).multiply(Boat.iq.setFromAxisAngle(Boat.e1.set(0, 1, 0), this.steer * 6)); 
+    this.motor.rotation.y = -this.steer; this.rig?.quaternion.copy(this.rigQ).premultiply(Boat.iq.setFromAxisAngle(Boat.e1.set(0, 1, 0), -this.steer));      // the cables bend with the motor
+    this.prop.rotation.z += this.throttle * 42 * dt; this.wheel.quaternion.copy(this.wheelQ).multiply(Boat.iq.setFromAxisAngle(Boat.e1.set(0, 1, 0), this.steer * 6)); 
     const f = Boat.f.set(0, 0, -1).applyQuaternion(this.q), hl = Math.hypot(f.x, f.z) || 1, i = this.wakeInfo, sp = Math.hypot(this.vel.x, this.vel.z), Vf = this.vel.dot(f); this.speed = Vf; this.engine(dt, Vf, Math.asin(clamp(f.y, -1, 1)));
     let turn = -Math.atan2(-f.x, -f.z) - this.card.rotation.y; turn = Math.atan2(Math.sin(turn), Math.cos(turn)); this.card.rotation.y += turn * (1 - Math.exp(-dt * 5));      // the compass card floats, so it lags a touch
     i.x = g.position.x; i.z = g.position.z; i.fx = f.x / hl; i.fz = f.z / hl; i.steer = -Math.tan(this.steer) * .8;

@@ -1,4 +1,5 @@
 // Main menu: weathered wood signs on an old dock post. The signs are painted here, pixel by pixel: grain, cracks, peeling paint, rusty nails.
+import { CHANGES } from './changelog.js';
 const ss = (a, b, x) => { x = Math.min(1, Math.max(0, (x - a) / (b - a))); return x * x * (3 - 2 * x); }, mix = (a, b, t) => a + (b - a) * t;
 const hash = (i, j, s) => { let h = Math.imul(i, 374761393) ^ Math.imul(j, 668265263) ^ Math.imul(s, 1274126177); h = Math.imul(h ^ h >>> 13, 1274126177); return ((h ^ h >>> 16) >>> 0) / 4294967296; };
 const noise = (x, y, s) => { const i = Math.floor(x), j = Math.floor(y), u = x - i, v = y - j, a = u * u * (3 - 2 * u), b = v * v * (3 - 2 * v); return mix(mix(hash(i, j, s), hash(i + 1, j, s), a), mix(hash(i, j + 1, s), hash(i + 1, j + 1, s), a), b); };
@@ -59,17 +60,24 @@ function drawLogo(cv) {
   c.strokeStyle = '#fff'; c.lineWidth = 6; for (let k = 0; k < 6; k++) { const x = 34 + k * 76; c.beginPath(); c.moveTo(x + 12, 282 + (k % 2) * 3); c.quadraticCurveTo(x + 28, 263 + (k % 2) * 6, x + 52, 270); c.stroke(); } c.strokeStyle = '#8ff3ee'; c.lineWidth = 5; for (const x of [120, 235, 350]) { c.beginPath(); c.moveTo(x, 303); c.quadraticCurveTo(x + 22, 295, x + 46, 303); c.stroke(); }
   for (const [x, y, r] of [[496, 262, 9], [512, 238, 6], [24, 268, 7]]) { const d = new Path2D(); d.arc(x, y, r, 0, 7); shape(d, '#8ff3ee', 4); }
 }
-/** on = { play, settings, controls } */
+/** on = { play, settings, controls, log } */
 export function createMenu(root, on) {
   const get = id => root.querySelector('#' + id);
   drawLogo(get('logo'));
-  const text = (s, x) => c => { c.textBaseline = 'middle'; c.textAlign = 'center'; c.font = `50px ${SCRIPT}`; c.fillText(s, x, 39); };
+  const text = (s, x) => c => { c.textBaseline = 'middle'; c.textAlign = 'center'; c.font = `50px ${SCRIPT}`; c.font = `${Math.min(50, 50 * 196 / c.measureText(s).width)}px ${SCRIPT}`; c.fillText(s, x, 39); };
   sign(get('sPlay'), 330, 74, { seed: 21, arrow: 38, paint: [236, 106, 78], ink: CREAM, write: text('Go Fishing', 146) });
   sign(get('sSet'), 292, 74, { seed: 34, arrow: 38, paint: [242, 193, 78], ink: NAVY, write: text('Settings', 128) });
   sign(get('sHow'), 292, 74, { seed: 47, arrow: 38, paint: [120, 188, 190], ink: NAVY, write: text('Controls', 128) });
+  sign(get('sLog'), 292, 74, { seed: 58, arrow: 38, paint: [238, 226, 196], ink: NAVY, write: text('Change Log', 128) });
+  get('ver').textContent = 'Version ' + CHANGES[0].v;
+  const el = (tag, txt, kids = []) => { const e = document.createElement(tag); e.textContent = txt; e.append(...kids); return e; };
+  get('log').append(el('h2', 'Change log'), ...CHANGES.flatMap((e, k) => [el('h3', `${e.v}  ${e.title}`, k ? [] : [el('span', 'Current')]), el('p', `${e.when} · made on ${e.on}`), ...(Array.isArray(e.list[0]) ? e.list : [['', ...e.list]]).flatMap(([h, ...l]) => [...(h ? [el('h4', h)] : []), el('ul', '', l.map(x => el('li', x)))])]));
+  const toggle = (id, btn, v) => { get(id).hidden = !v; get(btn).setAttribute('aria-expanded', v); };
   const post = get('post'), P = document.createElement('canvas'); sign(P, 900, 46, { seed: 63, paint: [206, 200, 184], ink: CREAM, wear: .17, write() {} });   // the post is a board turned upright
   post.width = 92; post.height = 1800; const c = post.getContext('2d'); c.translate(92, 0); c.rotate(Math.PI / 2); c.drawImage(P, 0, 0);
   const fit = () => root.style.setProperty('--s', Math.min(1.25, Math.max(.45, Math.min(innerHeight / 780, innerWidth / 1250)))); fit(); addEventListener('resize', fit);   // signs grow and shrink with the window
-  get('bPlay').onclick = on.play; get('bSet').onclick = on.settings; get('bHow').onclick = () => { const h = get('how'); h.hidden = !h.hidden; get('bHow').setAttribute('aria-expanded', !h.hidden); on.controls(!h.hidden); };
-  return { show(v) { root.hidden = !v; document.body.classList.toggle('menu', v); get('how').hidden = true; } };
+  get('bPlay').onclick = on.play; get('bSet').onclick = () => { toggle('log', 'bLog', false); on.settings(); };
+  get('bHow').onclick = () => { const v = get('how').hidden; toggle('log', 'bLog', false); toggle('how', 'bHow', v); on.controls(v); };
+  get('bLog').onclick = () => { const v = get('log').hidden; toggle('how', 'bHow', false); toggle('log', 'bLog', v); on.log(v); };
+  return { show(v) { root.hidden = !v; document.body.classList.toggle('menu', v); toggle('how', 'bHow', false); toggle('log', 'bLog', false); } };
 }
