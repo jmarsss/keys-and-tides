@@ -3,7 +3,7 @@
 import * as THREE from 'three';
 import { SUN } from './sky.js';
 const MURK = `if (uUnder > .5) { vec3 I = normalize(vW-cameraPosition), e = uAbs+uSca, irr = uAmb*.95+uSunC*.40*max(uSun.y,0.), v = uSca/e*irr*.62*(.85+.55*I.y+.5*pow(max(dot(I,uSun),0.),6.))*exp(min(cameraPosition.y,0.)*.05); return mix(v, c*exp(uAbs*1.2*min(vW.y,0.)), exp(-e*length(vW-cameraPosition))); }`;   // same as VEIL in water.js
-const N = 1024, SIZE = 1024, CX = 110, CZ = -110, ss = THREE.MathUtils.smoothstep, clamp = THREE.MathUtils.clamp, mix = THREE.MathUtils.lerp;
+const N = 1024, SIZE = 1024, CX = 64, CZ = -110, ss = THREE.MathUtils.smoothstep, clamp = THREE.MathUtils.clamp, mix = THREE.MathUtils.lerp;
 const KEY = [[150, 240, 46], [118, 110, 50], [114, -10, 48], [126, -130, 50], [178, -235, 45], [262, -315, 36]];          // x, z, half width
 // x, z, radius, kind (0 mangrove island standing in the water, 1 sand cay, 2 beach on one side and mangrove on the other), stretch, turn
 const ISLETS = [[-150, -190, 21, 1, 1.7, .5], [-235, -50, 25, 0, 1.5, 1.9], [-95, -335, 24, 2, 1.5, .2], [15, -420, 30, 0, 1.9, -.3], [-215, 175, 26, 2, 1.6, .9], [-330, -260, 32, 0, 1.6, .7], [-62, -238, 9, 0, 1.3, 0], [-20, 232, 15, 1, 2.1, -.5], [-300, 70, 13, 0, 1.4, 2.3]].map(a => [...a, Math.cos(a[5]), Math.sin(a[5])]);
@@ -17,6 +17,19 @@ function shape(x, z, o) {
   const w = 9 * ns(x / 47, z / 47) + 3.5 * ns(x / 15 + 9, z / 15), beach = ss(z, -165, -140) * (1 - ss(z, 55, 85)) * (1 - ss(x, 118, 128));
   o.sd = Math.min(d, e) + w * mix(1, .55, beach); o.mg = d < e ? 1 - beach : m2; return o;
 }
+// Water depth over the whole area, in metres, laid out like the real Keys: thin flats and sandbars round the islands, tidal channels winding between them,
+// a shallow bay on the west side, and on the ocean side (east) Hawk Channel, then a broken reef line, then the drop-off into blue water.
+const DN = 512, DSIZE = 3072, DX = 60, DZ = -60, bump = (v, a, b) => 1 - ss(Math.abs(v - a), 0, b);
+function depthAt(x, z) {
+  shape(x, z, o); const sd = Math.max(o.sd, 0), sea = ss(x - 150 + z * .12, 0, 260), rim = 1 - ss(Math.max(Math.abs(x - DX), Math.abs(z - DZ)), DSIZE * .36, DSIZE * .48);
+  const a = ns(x / 210 + 5, z / 210), b = ns((x * .8 + z * .6) / 88, (z * .8 - x * .6) / 88 + 7), c = ns((x * .5 - z * .87) / 34 + 3, (z * .5 + x * .87) / 34), wx = x + 45 * b, wz = z + 45 * a;
+  let d = 1.3 + 3.2 * ss(sd, 18, 130) + (1.1 * a + .5 * b + .15 * c) * ss(sd, 20, 90) * rim;                                   // flats, sloping to open bay
+  d += 4.6 * (1 - ss(Math.abs(ns(wx / 250 + 11, wz / 250 + 2)), .03, .20)) * ss(sd, 22, 62) * rim;                              // channels scoured by the tide
+  d = mix(d, 1.75 + .35 * c, ss(ns((wx * .9 + wz * .44 + 22 * c) / 118 + 21, (wz * .9 - wx * .44 + 16 * c) / 74 + 4), .30, .62) * ss(sd, 30, 60) * (1 - ss(sd, 170, 300)) * .92);      // sandbars
+  d += 3.5 * ss(sd, 280, 900) * (1 - sea);
+  let e = d + 5.5 * ss(sd, 60, 240); e = mix(e, 3.4 + 1.6 * b + 1.1 * c, bump(sd, 430, 95) * ss(b + .5 * a + .3 * c, -.45, .15) * rim); e += 34 * ss(sd, 480, 800);   // channel, reef, drop-off
+  return Math.max(.8, mix(d, e, sea));
+}
 // Waves on the beach, from shallow-water theory. A wave travels at sqrt(g * depth), so its crests slow down, bunch up and turn to follow the shore.
 // Slowing down makes it taller (Green's law). It breaks when its height reaches about .8 of the depth, rolls in as white water, then runs up the sand and drains back.
 const PER = 4.8;                                                          // seconds between waves
@@ -24,7 +37,8 @@ export const SURF_H = [.045, .15, .27, .40];                              // hei
 export const LAND = `
   uniform float uSurf;
   uniform sampler2D tLand; uniform highp sampler2D tShade; uniform vec3 uLand; uniform mat4 uShadeM;
-  vec4 land(vec2 p){ vec2 u = (p-uLand.xy)/uLand.z+.5; return textureLod(tLand, clamp(u,0.,1.), 0.); }   // height, weight, mangrove, plants
+  vec4 land(vec2 p){ vec2 u = clamp((p-uLand.xy)/uLand.z+.5,.0005,.9995); return textureLod(tLand, vec2(u.x,u.y*2./3.), 0.); }   // height, weight, mangrove, plants
+  float deepMap(vec2 p){ vec2 u = clamp((p-vec2(${DX}.,${DZ}.))/${DSIZE}.+.5,.001,.999); return textureLod(tLand, vec2(u.x*.5,(2.+u.y)/3.), 0.).r; }      // the wide depth map, kept in the last third of the same picture
   float landDamp(vec4 g){ return mix(1., clamp(-g.r*.6+.20,.20,1.), g.g); }                             // waves die out in the shallows
   // x height, y white water, z how close to breaking, w crest shape
   vec4 surf(vec2 p, vec4 g, float t){
@@ -43,14 +57,15 @@ const o = { sd: 0, mg: 0 };
 export class Shore {
   constructor(renderer, sky, water, gltf, [leafT, leafN]) {
     leafT.colorSpace = THREE.SRGBColorSpace; for (const t of [leafT, leafN]) { t.flipY = false; t.anisotropy = 4; t.needsUpdate = true; }
-    this.r = renderer; this.group = new THREE.Group(); const D = this.data = new Float32Array(N * N * 4), px = SIZE / N;
+    this.r = renderer; this.group = new THREE.Group(); const D = this.data = new Float32Array(N * (N + DN) * 4), px = SIZE / N;
     for (let j = 0, k = 0; j < N; j++) for (let i = 0; i < N; i++, k += 4) {
       const x = CX - SIZE / 2 + (i + .5) * px, z = CZ - SIZE / 2 + (j + .5) * px; shape(x, z, o); const { sd, mg } = o;
       if (sd > 80) { D[k] = -3; D[k + 3] = -80; continue; }
-      let h = sd > 0 ? -3 * (1 - Math.exp(-sd / mix(27, 16, mg))) : mix(1.3, .26, mg) * (1 - Math.exp(sd / 9)) + .5 * Math.exp(-(((sd + 14) / 4.5) ** 2)) * (1 - mg); if (sd < 0) h += (.35 * ns(x / 11, z / 11) + .12 * ns(x / 3.7, z / 3.7)) * ss(-sd, 6, 18) * mix(1, .5, mg); else h += .16 * ns(x / 8, z / 8) * ss(sd, 3, 12);
-      D[k] = h; D[k + 1] = 1 - ss(sd, 28, 78); D[k + 2] = mg; D[k + 3] = sd > 0 ? -sd : ss(-sd, mix(12, 0, mg), mix(22, 5, mg));   // plants on land, minus the distance to shore in the water
+      let h = sd > 0 ? -3 * (1 - Math.exp(-sd / mix(27, 16, mix(mg, .5, ss(sd, 16, 34))))) : mix(1.3, .26, mg) * (1 - Math.exp(sd / 9)) + .5 * Math.exp(-(((sd + 14) / 4.5) ** 2)) * (1 - mg); if (sd < 0) h += (.35 * ns(x / 11, z / 11) + .12 * ns(x / 3.7, z / 3.7)) * ss(-sd, 6, 18) * mix(1, .5, mg); else h += .16 * ns(x / 8, z / 8) * ss(sd, 3, 12);
+      D[k] = h; D[k + 1] = (1 - ss(sd, 28, 78)) * ss(SIZE / 2 - Math.max(Math.abs(x - CX), Math.abs(z - CZ)), 1, 24); D[k + 2] = mg; D[k + 3] = sd > 0 ? -sd : ss(-sd, mix(12, 0, mg), mix(22, 5, mg));   // plants on land, minus the distance to shore in the water
     }
-    const t = new THREE.DataTexture(D, N, N, THREE.RGBAFormat, THREE.FloatType); t.minFilter = t.magFilter = THREE.LinearFilter; t.needsUpdate = true;
+    for (let j = 0; j < DN; j++) for (let i = 0; i < DN; i++) D[((N + j) * N + i) * 4] = depthAt(DX + ((i + .5) / DN - .5) * DSIZE, DZ + ((j + .5) / DN - .5) * DSIZE);
+    const t = new THREE.DataTexture(D, N, N + DN, THREE.RGBAFormat, THREE.FloatType); t.minFilter = t.magFilter = THREE.LinearFilter; t.needsUpdate = true;
     const rt = this.rt = new THREE.WebGLRenderTarget(2048, 4096, { depthTexture: new THREE.DepthTexture(2048, 4096, THREE.UnsignedIntType) });
     const w = water.uniforms, U = this.uniforms = { uSurf: { value: SURF_H[1] }, tLand: { value: t }, uLand: { value: new THREE.Vector3(CX, CZ, SIZE) }, tShade: { value: rt.depthTexture }, uShadeM: { value: new THREE.Matrix4() } };
     const lit = { ...U, tBed: w.tBed, uSun: w.uSun, uSunC: w.uSunC, uAmb: w.uAmb, tSky: w.tSky, uTime: w.uTime, uAbs: w.uAbs, uSca: w.uSca, tLeaf: { value: leafT }, tLeafN: { value: leafN }, uUnder: this.under = { value: 0 }, uClip: this.clip = { value: -99 } };
@@ -131,7 +146,13 @@ gl_Position = projectionMatrix*modelViewMatrix*w; }`, fragmentShader: `${CUT} vo
   }
   /** ground height at a spot; very deep away from land */
   height(x, z) { return this.sample(x, z, 0); }
+  /** depth from the wide map, the same lookup as deepMap() in the shader */
+  deep(x, z) {
+    const u = clamp((x - DX) / DSIZE + .5, .001, .999) * DN - .5, v = clamp((z - DZ) / DSIZE + .5, .001, .999) * DN - .5, i = clamp(Math.floor(u), 0, DN - 2), j = clamp(Math.floor(v), 0, DN - 2), a = u - i, b = v - j, D = this.data, k = ((N + j) * N + i) * 4;
+    return mix(mix(D[k], D[k + 4], a), mix(D[k + N * 4], D[k + N * 4 + 4], a), b);
+  }
   sample(x, z, c) {
+    if (c === 4) return this.deep(x, z);
     const u = (x - CX + SIZE / 2) * N / SIZE - .5, v = (z - CZ + SIZE / 2) * N / SIZE - .5, i = Math.floor(u), j = Math.floor(v); if (i < 0 || j < 0 || i >= N - 1 || j >= N - 1) return c ? 0 : -60;
     const D = this.data, a = u - i, b = v - j, k = (j * N + i) * 4 + c; return (D[k] * (1 - a) + D[k + 4] * a) * (1 - b) + (D[k + N * 4] * (1 - a) + D[k + N * 4 + 4] * a) * b;
   }

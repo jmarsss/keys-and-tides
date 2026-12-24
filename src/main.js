@@ -26,7 +26,7 @@ renderer.extensions.has('OES_texture_float_linear'); renderer.toneMapping = THRE
 renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFSoftShadowMap; renderer.shadowMap.autoUpdate = false; $('#game').append(renderer.domElement);
 
 const scene = new THREE.Scene(), camera = new THREE.PerspectiveCamera(52, 1, .15, 14000);
-let hours = 14.5; const sky = createSky(renderer, hours), ocean = new Ocean(renderer, 1), wake = new Wake(renderer), water = new Water(renderer, ocean, wake, sky), spray = new Spray(ocean, wake, sky, water), bubbles = new Bubbles(ocean, water);
+let hours = 14.5; const sky = createSky(renderer, hours), ocean = new Ocean(renderer, 1), wake = new Wake(renderer), water = new Water(renderer, ocean, wake, sky), spray = new Spray(ocean, wake, sky, water), bubbles = new Bubbles(ocean, water); spray.cam = camera;
 scene.add(sky.dome, water.group, spray.mesh, bubbles.mesh);
 const sun = new THREE.DirectionalLight(0xffdcae, 4.6); sun.castShadow = true; sun.shadow.mapSize.set(2048, 2048); sun.shadow.bias = -.0004; sun.shadow.normalBias = .02;
 Object.assign(sun.shadow.camera, { left: -5, right: 5, top: 5, bottom: -5, near: 1, far: 40 }); scene.add(sun, sun.target);

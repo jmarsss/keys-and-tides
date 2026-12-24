@@ -12,11 +12,13 @@ Main menu: `src/menu.js` draws the cartoon logo and the weathered wood signs; `s
 |---|---|
 | `src/ocean.js` | Wind waves (FFT). Edit `SEA_STATES` to change wind speed (m/s) and fetch (m of open water) |
 | `src/wake.js` | The boat's own waves and foam. Foam fade times are the `exp(-uDt/...)` lines |
-| `src/boat.js` | Hull forces, engine, steering. Impact splash is `slam` (`SLAM` = slowest hit that splashes). Mass, balance point and thrust are near the top and in `step` |
+| `src/boat.js` | Hull forces, engine, steering. Impact splash is `slam` (`SLAM` = slowest hit that splashes). Mass, balance point and thrust are near the top and in `step`. `tune` = how gently the wheel eases back at speed (`slow`, `soft`), how hard the hull grips sideways (`grip`) and resists spinning (`damp`) |
 | `src/water.js` | How the water looks: colour, sandy bottom, seagrass, foam. Edit `WATERS` for new places |
-| `src/shore.js` | The islands: height map (`KEY`, `ISLETS`: x, z, radius, kind 0 mangrove / 1 sand cay / 2 half and half, stretch, turn), beach, planting, dock, thatched hut, shadows, and the waves that break on the beach (`SURF_H`, `PER`) |
+| `src/shore.js` | The islands: height map (`KEY`, `ISLETS`: x, z, radius, kind 0 mangrove / 1 sand cay / 2 half and half, stretch, turn), beach, planting, dock, thatched hut, shadows, and the waves that break on the beach (`SURF_H`, `PER`). `depthAt` = how deep the water is: flats, sandbars, channels, reef line, drop-off |
 | `src/bubbles.js` | Propeller bubbles under water: blade-tip spirals, exhaust, milky jet. Amounts are the `n(...)` lines in `emit` |
-| `src/spray.js`, `src/sky.js` | Droplets, mist and torn sheets of water; sky, sun and clouds |
+| `src/spray.js` | Drops, mist and torn sheets of water, lit by the sun and carried by the wind. How much is thrown is decided in `boat.js` (`throwSpray`, `slam`, `burst`) |
+| `src/sky.js` | Sky, sun and clouds |
+| `tools/make_spray.py` | Makes the puffs and torn sheets in `assets/spray.png` with Blender |
 | `tools/make_web_textures.py` | Packs `foam.png` and `seabed.png` for the browser |
 | `tools/make_foliage.py` | Models real leaves in Blender and photographs them into `assets/foliage.png` and `foliage_n.png` (about 30 s) |
 | `tools/make_shoreline.py` | Builds palms, mangroves, sea grape, sea oats, bushes, rocks, hut and dock in Blender, with simpler versions for far away. Overwrites `assets/shoreline.blend` and `.glb` |

@@ -15,7 +15,7 @@ export class Boat {
     this.group.traverse(o => { if (o.isMesh && o !== this.mask) { o.castShadow = o.receiveShadow = true; const m = o.material; m.envMapIntensity = 1; m.side = THREE.DoubleSide; if (m.name === 'NonSkid') { m.polygonOffset = true; m.polygonOffsetFactor = -2; m.polygonOffsetUnits = -8; o.receiveShadow = true; m.side = THREE.FrontSide; } if (m.name === 'Windshield') { m.transparent = true; m.depthWrite = false; o.castShadow = false; m.side = THREE.FrontSide; m.side = THREE.DoubleSide; } } });
     const small = /Thread|Rope|Needle|Gauge|Screen|NonSkid|TeakSeam/, inside = /Seat|Deck|Teak|Aluminium|Cable|Nav|Lens/; this.small = []; this.inside = [];
     this.group.traverse(o => { if (!o.isMesh || o === this.mask) return; if (small.test(o.material.name) || o.parent === this.wheel || o === this.wheel) { o.castShadow = o.material.name === 'SatinBlack'; this.small.push(o); } else if (inside.test(o.material.name)) this.inside.push(o); });
-    this.pos = v3(); this.vel = v3(); this.q = new THREE.Quaternion(); this.w = v3(); this.throttle = 0; this.steer = 0; this.acc = 0; this.hp = 150; this.input = { throttle: 0, steer: 0 };
+    this.pos = v3(); this.vel = v3(); this.q = new THREE.Quaternion(); this.w = v3(); this.throttle = 0; this.steer = 0; this.acc = 0; this.hp = 150; this.tune = { slow: .62, soft: 9, grip: 220, damp: 400 }; this.input = { throttle: 0, steer: 0 };
     this.wakeInfo = { x: 0, z: 0, fx: 0, fz: -1, pressure: 0, aft: -2.7, fore: 2, entry: 1, churn: 0, hullFoam: 0, propFoam: 0, steer: 0, fall: 0 };
     this.reset();
   }
@@ -36,7 +36,8 @@ export class Boat {
   update(dt) {
     this.acc += dt; const i = this.input, n = Math.floor(this.acc / STEP);
     this.throttle += clamp(i.throttle - this.throttle, -1.6 * dt, 1.1 * dt);
-    const sp = this.vel.length(), lim = THREE.MathUtils.lerp(.52, .21, clamp(sp / 18, 0, 1)) * (1 - .55 * clamp((sp - 18) / 22, 0, 1)); this.steer += clamp(i.steer * lim - this.steer, -1.1 * dt, 1.1 * dt);
+    const sp = this.vel.length(), lim = THREE.MathUtils.lerp(.52, .21, clamp(sp / 18, 0, 1)) * (1 - .55 * clamp((sp - 18) / 22, 0, 1)); const turn = i.steer * lim - this.steer, K = this.tune, ease = clamp(sp / 16, 0, 1), rate = 1.1 - K.slow * ease;
+    this.steer += clamp(turn * (1 - Math.exp(-dt * (12 - K.soft * ease))), -rate * dt, rate * dt);                      // at speed the wheel eases back to centre instead of snapping
     this.stat = { F: 0, Fz: 0, fore: -9, n: 0 }; this.emit = dt / Math.max(1, n); this.dt = dt;
     this.lx = this.pos.x; this.lz = this.pos.z;
     for (let k = 0; k < n; k++) { this.step(STEP, -dt + (k + 1) * dt / n); this.acc -= STEP; }
@@ -79,6 +80,11 @@ export class Boat {
       const g = Math.min(Vf - 9, 12) / 12, right = Boat.e2.set(1, 0, 0).applyQuaternion(q), wr = w.dot(fwd);
       const up = Boat.e1.set(0, 1, 0).applyQuaternion(q).y; if (up > .3) { Tq.addScaledVector(right, g * clamp(-(Math.asin(clamp(fwd.y, -1, 1)) - .05) * 42 * Vf * Vf - w.dot(right) * 620 * Vf, -14000, 14000)); Tq.addScaledVector(fwd, -g * wr * 110 * Vf); }
     }
+    // keel and chines grip the water: a planing hull follows its bow instead of skidding, so nothing is left to whip it straight when the wheel is let go
+    if (Vf > 3 && st.F > 0) {
+      const K = this.tune, g = clamp((Vf - 3) / 8, 0, 1) * clamp(st.F / (MASS * G), 0, 1.3), right = Boat.e2.set(1, 0, 0).applyQuaternion(q); right.y = 0; right.normalize();
+      F.addScaledVector(right, clamp(-vel.dot(right) * K.grip * Vf, -9500, 9500) * g); Tq.y -= w.y * K.damp * Vf * g;
+    }
     if (this.shore) this.touchLand(F, Tq, ahead);
     F.addScaledVector(vel, -1.15 * vel.length());                       // air drag
     vel.addScaledVector(F, h / MASS);
@@ -118,11 +124,11 @@ export class Boat {
     }
     const drop = -rel.y; if (drop > SLAM && n.y < .3) this.slam(m1, m2, n, len, hl, drop);
     if (vn < .5 || n.y > .3) return;
-    let k = Math.min(20, len * vn * s * 80 * this.emit); k = Math.floor(k + Math.random());
+    let k = Math.min(30, len * vn * s * 120 * this.emit); k = Math.floor(k + Math.random());
     for (let i = 0; i < k; i++) {
-      const t = Math.random(), e = Math.random(), pick = Math.random(), kind = pick < .04 ? 1 : pick < .30 ? 2 : 0, o = (.55 + .85 * e) * Math.min(vn * 1.5 + s * .17, 9), up = (.15 + .8 * Math.random() * Math.random()) * Math.min(vn * 1.2 + s * .11, 6.5), of = kind === 1 ? .22 : .04;
+      const t = Math.random(), e = Math.random(), pick = Math.random(), kind = pick < .035 ? 1 : pick < .26 ? 2 : 0, o = (.55 + .85 * e) * Math.min(vn * 1.5 + s * .17, 9), up = (.15 + .8 * Math.random() * Math.random()) * Math.min(vn * 1.2 + s * .11, 6.5), of = kind === 1 ? .22 : .04;
       this.spray.add(px + m1.x + (m2.x - m1.x) * t + n.x * of, this.pos.y + m1.y + (m2.y - m1.y) * t + .02, pz + m1.z + (m2.z - m1.z) * t + n.z * of,
-        n.x / hl * o + this.vel.x * .32 + (Math.random() - .5) * .8, up, n.z / hl * o + this.vel.z * .32 + (Math.random() - .5) * .8, kind);
+        n.x / hl * o + this.vel.x * .32 + (Math.random() - .5) * .8, up, n.z / hl * o + this.vel.z * .32 + (Math.random() - .5) * .8, kind, .75 + clamp(vn * s / 26, 0, .9), .75);
     }
   }
   /** The hull coming down onto the water. drop = how fast this bit of hull and the water meet (m/s, waves included).
@@ -131,10 +137,10 @@ export class Boat {
     const x = drop - SLAM, px = this.pos.x, pz = this.pos.z, fx = this.wakeInfo.fx, fz = this.wakeInfo.fz; this.hit = Math.max(this.hit || 0, drop);
     let k = Math.floor(Math.min(46, len * x * x * 190 * this.emit) + Math.random());
     for (let i = 0; i < k; i++) {
-      const t = Math.random(), q = Math.random(), e = .35 + .65 * Math.random(), pick = Math.random(), kind = pick < .05 ? 1 : pick < .36 ? 2 : 0, out = Math.min(11, drop * (1.0 + 1.5 * q)) * e, up = Math.min(8.5, drop * (.45 + 1.15 * (1 - q) * Math.random() ** .5)) * e, of = .05 + .1 * Math.random(), ax = m1.x + (m2.x - m1.x) * t, az = m1.z + (m2.z - m1.z) * t;
+      const t = Math.random(), q = Math.random(), e = .35 + .65 * Math.random(), pick = Math.random(), kind = pick < .06 ? 1 : pick < .36 ? 2 : 0, out = Math.min(11, drop * (1.0 + 1.5 * q)) * e, up = Math.min(8.5, drop * (.45 + 1.15 * (1 - q) * Math.random() ** .5)) * e, of = .05 + .1 * Math.random(), ax = m1.x + (m2.x - m1.x) * t, az = m1.z + (m2.z - m1.z) * t;
       const lx = -fz * ax + fx * az, lz = COM.z - fx * ax - fz * az, sd = Math.sign(lx) || 1, edge = 1.18 * (1 - clamp(((2.8 - lz) / 6 - .35) / .65, 0, 1) ** 2.6), go = Math.max(0, edge + .06 - Math.abs(lx)) * sd;   // squeezed out sideways, it leaves at the edge of the hull
       let nx = n.x / hl - fz * sd, nz = n.z / hl + fx * sd; const nl = Math.hypot(nx, nz) || 1; nx /= nl; nz /= nl; const tx = ax - fz * go, tz = az + fx * go;
-      this.spray.add(px + tx + nx * of, this.pos.y + m1.y + (m2.y - m1.y) * t + .03, pz + tz + nz * of, nx * out + this.vel.x * .35 + (Math.random() - .5) * drop * .3, up, nz * out + this.vel.z * .35 + (Math.random() - .5) * drop * .3, kind);
+      this.spray.add(px + tx + nx * of, this.pos.y + m1.y + (m2.y - m1.y) * t + .03, pz + tz + nz * of, nx * out + this.vel.x * .35 + (Math.random() - .5) * drop * .3, up, nz * out + this.vel.z * .35 + (Math.random() - .5) * drop * .3, kind, .8 + clamp(x * .28, 0, 1.5), 1);
       if (i % 3 === 0) { const o = Math.random() * Math.min(1.6, x * .45); this.wake.splat(px + tx + nx * o, pz + tz + nz * o, .08 + .035 * drop, .15, .09, .16); }
     }
   }
@@ -156,8 +162,8 @@ export class Boat {
     const f = this.wakeInfo, g = this.group.position, px = g.x - f.fz * x - f.fx * z, pz = g.z + f.fx * x - f.fz * z, y = this.ocean.sample(px, pz, 0, Boat.o, 1)[0];
     const vx = -f.fz * out + f.fx * along, vz = f.fx * out + f.fz * along, r = () => (Math.random() + Math.random() - 1) * spread;
     for (let i = 0; i < drops; i++) { const e = .45 + .75 * Math.random(), t = Math.random() * .05, a = vx * e + r() * .7, b = up * e + r() * .3, c = vz * e + r() * .7; this.spray.add(px + a * t + r() * .04, y + .01 + Math.max(0, b * t), pz + c * t + r() * .04, a, b, c, 0); }
-    for (let i = 0; i < 3; i++) { const e = .4 + .6 * Math.random(), t = Math.random() * .05; this.spray.add(px + vx * t + r() * .08, y + .01 + up * e * t, pz + vz * t + r() * .08, vx * e + r() * .5, up * e, vz * e + r() * .5, 2); }
-    if (Math.random() < .10) this.spray.add(px, y + .06, pz, vx * .6, up * .6, vz * .6, 1);
+    for (let i = 0; i < 3; i++) { const e = .4 + .6 * Math.random(), t = Math.random() * .05; this.spray.add(px + vx * t + r() * .08, y + .01 + up * e * t, pz + vz * t + r() * .08, vx * e + r() * .5, up * e, vz * e + r() * .5, 2, .7 + clamp(up * .16, 0, .8), .9); }
+    if (Math.random() < .16) this.spray.add(px, y + .06, pz, vx * .6, up * .6, vz * .6, 1, .7 + clamp(up * .14, 0, .7), .6);
   }
   /** Splash behind the boat, from the forces the physics just worked out. */
   sternSplash(dt, sp, Vf) {

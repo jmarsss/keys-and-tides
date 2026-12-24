@@ -127,7 +127,7 @@ export class Ocean {
     this.uniforms = {
       tDisp: { value: [] }, tSlope: { value: [] }, uL: { value: CASCADES.map(c => c.L) }, uVar: { value: [0, 0, 0] },
     };
-    this.build(SEA_STATES[state]);
+    this.setWind(state); this.build(SEA_STATES[state]);
   }
   compute(sea) {
     return this.casc.map(c => {
@@ -151,7 +151,8 @@ export class Ocean {
     });
   }
   build(sea) { this.now = this.compute(sea); this.apply(this.now); }
-  setState(i) { if (i === this.state) return; this.state = i; this.from = this.now.map(c => ({ amp: c.amp.slice(), v: c.v })); this.to = this.compute(SEA_STATES[i]); this.blend = 0; }
+  setWind(i) { const v = SEA_STATES[i].wind * .45; this.wind = [Math.cos(WIND_DIR) * v, Math.sin(WIND_DIR) * v]; }      // carries the spray
+  setState(i) { if (i === this.state) return; this.state = i; this.setWind(i); this.from = this.now.map(c => ({ amp: c.amp.slice(), v: c.v })); this.to = this.compute(SEA_STATES[i]); this.blend = 0; }
   update(dt) {
     this.time += dt;
     if (this.blend < 1) {                                               // wind picks up / dies down over a few seconds

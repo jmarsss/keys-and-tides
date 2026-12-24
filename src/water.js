@@ -8,11 +8,11 @@ import { LAND } from './shore.js';
 const M = 128, LEVELS = 10, S0 = .13;
 
 const tex = f => { const t = new THREE.TextureLoader().load('assets/' + f); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = 2; return t; };   // made by tools/make_web_textures.py
-/** Florida waters. abs, sca: light absorbed / scattered per metre (red, green, blue). bed: depth, depth variation, seagrass. */
+/** Florida waters. abs, sca: light absorbed / scattered per metre (red, green, blue). bed: how deep compared with the Keys depth map, small bumps, seagrass. */
 export const WATERS = [
-  { name: 'Keys', abs: [.56, .058, .051], sca: [.006, .027, .032], bed: [2.8, 1.3, .25] },
-  { name: 'Inshore', abs: [.42, .13, .22], sca: [.035, .075, .050], bed: [1.9, .8, .62] },
-  { name: 'Deep blue', abs: [.36, .048, .018], sca: [.0016, .0046, .0100], bed: [60, 4, 0] },
+  { name: 'Keys', abs: [.56, .058, .051], sca: [.006, .027, .032], bed: [1, 1.3, .25] },
+  { name: 'Inshore', abs: [.42, .13, .22], sca: [.035, .075, .050], bed: [.55, .8, .62] },
+  { name: 'Deep blue', abs: [.36, .048, .018], sca: [.0016, .0046, .0100], bed: [12, 4, 0] },
 ];
 
 const VERT = `
@@ -34,7 +34,7 @@ const FRAG = `
   uniform float uL[3], uVar[3]; uniform vec2 uWakeC; uniform vec3 uSun, uSunC, uAmb, uBoat; uniform vec3 uAbs, uSca, uBed; uniform vec2 uFwd, uNF; uniform float uTime;
   varying vec2 vP; varying vec3 vW; varying vec4 vR, vC; varying float vH, vDm; ${LAND}
   float lin(float z){ return uNF.x*uNF.y/(uNF.y-z*(uNF.y-uNF.x)); }
-  float bedY(vec2 p){ vec4 g = land(p); if (g.g > .999) return g.r; return mix(-max(.7, uBed.x-uBed.y*((texture2D(tBed,p/310.).r-.565)*3. + (texture2D(tBed,p.yx/93.+.31).r-.565))), g.r, g.g); }
+  float bedY(vec2 p){ vec4 g = land(p); if (g.g > .999) return g.r; return mix(-max(.7, uBed.x*deepMap(p)-uBed.y*(texture2D(tBed,p.yx/93.+.31).r-.565)*.6), g.r, g.g); }
   // is the boat between this point and the light? follows the ray up through slices of the real hull outline
   float shade(vec3 p, vec3 sd, float soft){
     vec3 q = p-uBoat; float reach = 4.5+soft+max(.9-q.y,0.)/max(sd.y,.03); if (dot(q.xz,q.xz) > reach*reach) return 1.;   // too far from the boat to be in its shadow
@@ -46,7 +46,7 @@ const FRAG = `
   vec3 seabed(vec2 p, float d, float dist){
     float near = 1.-smoothstep(18.,70.,dist), r1 = texture2D(tBed,p/4.6).b, r2 = texture2D(tBed,p.yx/1.9+.4).g;
     float g = texture2D(tBed,p/140.).g*.62 + texture2D(tBed,p.yx/23.+.2).g*.30 + mix(.5,texture2D(tBed,p/3.1).g,near)*.08, th = mix(.80,.30,uBed.z), fine = mix(.5,texture2D(tBed,p/.9).g,near), clump = texture2D(tBed,p.yx/6.3+.6).g,
-      grass = clamp(smoothstep(th-.075,th+.10,g)*1.7-(fine*.55+clump*.45)*.75,0.,1.)*smoothstep(.7,1.5,d)*mix(1.,.62,smoothstep(20.,170.,dist));   // turtle grass thins out into bare sand; far off, the water between washes it out
+      grass = clamp(smoothstep(th-.075,th+.10,g)*1.7-(fine*.55+clump*.45)*.75,0.,1.)*smoothstep(.7,1.5,d)*(1.-smoothstep(5.,9.,d))*mix(1.,.62,smoothstep(20.,170.,dist));   // turtle grass thins out into bare sand; far off, the water between washes it out
     vec3 col = mix(mix(vec3(.52,.47,.38),vec3(.68,.63,.54),r1*.6+r2*.4), mix(vec3(.055,.080,.030),vec3(.155,.190,.070),fine), grass*.90); col *= mix(vec3(.56,.54,.52), vec3(1.), smoothstep(.0,1.7,d));   // wet sand is darker
     vec3 l = -refract(-uSun, vec3(0,1,0), .75); float cau = 1.;
     if (near > .01 && d < 12.) {
@@ -139,7 +139,7 @@ const BED_FS = `void main(){ vec3 I = vW-cameraPosition; float dist = length(I);
 const TUFT = 26;                                                        // metres around the camera that get real blades of grass
 const BLADE_VS = `attribute vec4 aAt; uniform vec2 uAt; varying vec3 vW; varying vec2 vB; void main(){
     vec2 q = uAt+(fract((aAt.xy*${TUFT.toFixed(1)}-uAt)/${TUFT.toFixed(1)}+.5)-.5)*${TUFT.toFixed(1)}; float y = bedY(q), d = -y, th = mix(.80,.30,uBed.z);
-    float g = texture2D(tBed,q/140.).g*.62+texture2D(tBed,q.yx/23.+.2).g*.30+texture2D(tBed,q/3.1).g*.08, k = smoothstep(th-.05,th+.08,g)*smoothstep(.7,1.5,d), r = length(q-uAt)/${(TUFT / 2).toFixed(1)};
+    float g = texture2D(tBed,q/140.).g*.62+texture2D(tBed,q.yx/23.+.2).g*.30+texture2D(tBed,q/3.1).g*.08, k = smoothstep(th-.05,th+.08,g)*smoothstep(.7,1.5,d)*(1.-smoothstep(5.,9.,d)), r = length(q-uAt)/${(TUFT / 2).toFixed(1)};
     k = step(aAt.w,k)*(1.-smoothstep(.75,1.,r)); float h = (.20+.22*aAt.w)*k, c = cos(aAt.z*6.283), n = sin(aAt.z*6.283), t = position.y;
     vec2 sway = vec2(.8,-.6)*(.5+.5*sin(uTime*.9+q.x*.35+q.y*.28))*.55+vec2(c,n)*.25; vec3 w = vec3(q.x,y,q.y)+vec3(c,0.,n)*position.x*k+vec3(position.z*n,0.,-position.z*c)+vec3(sway.x,1.-.25*t,sway.y)*vec3(t*t*h,t*h,t*t*h);
     vB = vec2(t,aAt.w); vW = w; gl_Position = projectionMatrix*viewMatrix*vec4(w,1.); if (k < .01) gl_Position = vec4(2.,2.,2.,1.); }`;
@@ -187,7 +187,7 @@ export class Water {
   bedHeight(x, z, land) {
     const img = this.uniforms.tBed.value.image; if (!this.px && img?.width) { const c = Object.assign(document.createElement('canvas'), { width: img.width, height: img.height }), k = c.getContext('2d', { willReadFrequently: true }); k.drawImage(img, 0, 0); this.px = k.getImageData(0, 0, img.width, img.height); }
     const B = this.uniforms.uBed.value, P = this.px, tx = (u, v) => { if (!P) return .565; const W = P.width, H = P.height, X = ((u % 1 + 1) % 1) * W, Y = (1 - (v % 1 + 1) % 1) * H; return P.data[4 * ((Math.floor(Y) % H) * W + Math.floor(X) % W)] / 255; };
-    const deep = -Math.max(.7, B.x - B.y * ((tx(x / 310, z / 310) - .565) * 3 + (tx(z / 93 + .31, x / 93 + .31) - .565))), g = land(x, z, 1); return deep + (land(x, z, 0) - deep) * g;
+    const deep = -Math.max(.7, B.x * land(x, z, 4) - B.y * (tx(z / 93 + .31, x / 93 + .31) - .565) * .6), g = land(x, z, 1); return deep + (land(x, z, 0) - deep) * g;
   }
   setWater(i) { const w = WATERS[i], u = this.uniforms; u.uAbs.value.set(...w.abs); u.uSca.value.set(...w.sca); u.uBed.value.set(...w.bed); }
   update(cam) {
