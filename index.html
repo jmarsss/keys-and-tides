@@ -1,0 +1,53 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Keys &amp; Tides</title>
+<style>
+  *{box-sizing:border-box} html,body{margin:0;height:100%;overflow:hidden;background:#0b1a20;color:#fff;font:500 14px/1.4 -apple-system,"SF Pro Text",system-ui,sans-serif}
+  canvas{display:block;touch-action:none;cursor:grab} canvas:active{cursor:grabbing}
+  #load{position:fixed;inset:0;display:grid;place-items:center;background:#0b1a20;font-size:16px;z-index:5}
+  .hud{position:fixed;text-shadow:0 1px 6px #0009;pointer-events:none}
+  #speed{left:28px;bottom:24px;width:170px} #speed b{font-size:60px;line-height:1;font-weight:600;font-variant-numeric:tabular-nums;letter-spacing:-.02em} #speed span{margin-left:6px}
+  #thr{height:4px;background:#ffffff40;margin:10px 0 6px;border-radius:2px;overflow:hidden} #thr i{display:block;height:100%;transform-origin:left;transform:scaleX(0)}
+  #help{right:28px;bottom:24px;text-align:right;transition:opacity 1.5s 4s} #help.dim{opacity:0}
+  #sea{left:50%;top:18px;transform:translateX(-50%);display:flex;gap:2px;pointer-events:auto;background:#08161c80;border-radius:10px;padding:3px}
+  #sea button{all:unset;cursor:pointer;padding:7px 14px;border-radius:8px;color:#ffffffd0} #sea button:hover{color:#fff} #sea button:focus-visible{outline:2px solid #fff} #sea button[aria-pressed=true]{background:#ffffffe6;color:#0b2129;text-shadow:none}
+  #menu{all:unset;position:fixed;left:16px;top:18px;width:42px;height:42px;border-radius:10px;background:#08161c80;cursor:pointer;display:grid;place-items:center;z-index:3} #menu:hover{background:#08161cb0} #menu:focus-visible{outline:2px solid #fff}
+  #menu i,#menu i::before,#menu i::after{display:block;width:18px;height:2px;border-radius:1px;background:#fff} #menu i{position:relative} #menu i::before,#menu i::after{content:"";position:absolute;left:0} #menu i::before{top:-6px} #menu i::after{top:6px}
+  #panel{position:fixed;left:16px;top:70px;width:248px;padding:14px 16px 16px;border-radius:12px;background:#08161ca6;z-index:3} #panel[hidden]{display:none}
+  #panel h2{margin:0 0 10px;font-size:15px;font-weight:650} #panel input+h2{margin-top:4px;padding-top:14px;border-top:1px solid #ffffff2e}
+  #panel label+h2{margin-top:14px;padding-top:14px;border-top:1px solid #ffffff2e}
+  #panel label{display:flex;justify-content:space-between} #panel label+input{margin:8px 0 16px} #panel input:last-child{margin-bottom:0} #panel output{font-variant-numeric:tabular-nums}
+  #water{display:flex;gap:2px;margin:8px 0 0;background:#ffffff1f;border-radius:9px;padding:3px} #water button{all:unset;flex:1;text-align:center;white-space:nowrap;cursor:pointer;padding:6px 4px;border-radius:7px;color:#ffffffd0;font-size:13px} #water button:hover{color:#fff} #water button:focus-visible{outline:2px solid #fff} #water button[aria-pressed=true]{background:#ffffffe6;color:#0b2129}
+  #water+h2{margin-top:16px;padding-top:14px;border-top:1px solid #ffffff2e}
+  #panel input{display:block;width:100%;height:20px;accent-color:#fff;cursor:pointer}
+  #panel label.row{align-items:center;cursor:pointer} #panel label.row input{appearance:none;-webkit-appearance:none;position:relative;flex:none;width:44px;height:26px;margin:0;border-radius:13px;background:#ffffff40;transition:background .22s}
+  #panel label.row input::after{content:"";position:absolute;left:2px;top:2px;width:22px;height:22px;border-radius:50%;background:#fff;box-shadow:0 2px 5px #0005;transition:transform .22s cubic-bezier(.3,.8,.4,1)}
+  #panel label.row input:checked{background:#ffffffe6} #panel label.row input:checked::after{transform:translateX(18px);background:#0b2129} #panel label.row input:focus-visible{outline:2px solid #fff;outline-offset:2px}
+  @media (prefers-reduced-motion:reduce){#panel label.row input,#panel label.row input::after{transition:none}}
+  #fps{right:28px;top:27px;font-variant-numeric:tabular-nums} #fps[hidden]{display:none}
+  /* main menu */
+  #main{position:fixed;inset:0;z-index:2;pointer-events:none;--s:1} #main[hidden]{display:none}
+  #signs{position:absolute;left:calc(44px*var(--s));top:calc(34px*var(--s));width:520px;height:760px;transform:scale(var(--s));transform-origin:0 0}
+  #signs>*{position:absolute} #post{left:112px;top:326px;width:46px;height:900px;filter:drop-shadow(5px 4px 5px #0006)}
+  #logo{left:0;top:0;transform:rotate(-2deg);filter:drop-shadow(0 6px 5px #0a2a3c66)}
+  #signs button{all:unset;pointer-events:auto;cursor:pointer;transition:transform .18s cubic-bezier(.3,.8,.4,1)} #signs button canvas{display:block;filter:drop-shadow(0 5px 6px #0006);cursor:pointer}
+  #signs #bPlay{position:absolute;left:34px;top:352px;transform:rotate(1.5deg);transform-origin:101px 37px} #signs #bSet{position:absolute;left:58px;top:446px;transform:rotate(-2.2deg);transform-origin:77px 37px} #signs #bHow{position:absolute;left:46px;top:536px;transform:rotate(1.1deg);transform-origin:89px 37px}
+  #signs #bPlay:hover{transform:rotate(-.6deg) scale(1.045)} #signs #bSet:hover{transform:rotate(-.2deg) scale(1.045)} #signs #bHow:hover{transform:rotate(-.9deg) scale(1.045)} #signs button:active{transform:scale(.98)} #signs button:focus-visible{outline:3px solid #fff;outline-offset:4px;border-radius:8px}
+  #bob{left:470px;top:60px;width:80px;height:264px;overflow:visible;transform-origin:40px 0;animation:bob 4.6s ease-in-out infinite} @keyframes bob{0%,100%{transform:rotate(-3.5deg)}50%{transform:rotate(4deg)}}
+  #how{position:absolute;right:28px;bottom:28px;padding:16px 20px;border-radius:12px;background:#08161cc4;line-height:1.75} #how[hidden]{display:none} #how b{display:inline-block;min-width:104px;font-weight:650}
+  body.menu .hud:not(#fps),body.menu #menu{display:none} body.menu #sea{display:none} body.menu #panel{left:auto;right:28px;top:62px}
+  #toMain{all:unset;display:block;box-sizing:border-box;width:100%;margin-top:16px;padding:9px;border-radius:9px;background:#ffffff1f;text-align:center;cursor:pointer} #toMain:hover{background:#ffffff33} #toMain:focus-visible{outline:2px solid #fff} body.menu #toMain{display:none}
+  @media (prefers-reduced-motion:reduce){#bob{animation:none} #signs button{transition:none}}
+</style>
+<script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.180.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.180.0/examples/jsm/"}}</script></head>
+<body><div id="game"></div><div id="load">Filling the Gulf…</div>
+<button id="menu" aria-label="Settings" aria-expanded="false" aria-controls="panel"><i></i></button>
+<div id="panel" hidden><h2>Scene</h2><label for="time">Time of day<output id="timeOut"></output></label><input id="time" type="range" min="4.5" max="20" step="0.05"><label for="bloom">Bloom<output id="bloomOut"></output></label><input id="bloom" type="range" min="0" max="1" step="0.01"><span id="wl">Water</span><div id="water" role="group" aria-labelledby="wl"></div><h2>Boat</h2><label for="hp">Engine power<output id="hpOut"></output></label><input id="hp" type="range" min="50" max="600" step="10"><h2>Camera</h2><label class="row" for="diveOn">Underwater camera<input id="diveOn" type="checkbox" role="switch"></label><h2>Display</h2><label class="row" for="fpsOn">Show FPS<input id="fpsOn" type="checkbox" role="switch"></label><button id="toMain">Main menu</button></div>
+<div id="main" hidden><div id="signs"><canvas id="post" aria-hidden="true"></canvas><canvas id="logo" role="img" aria-label="Keys &amp; Tides"></canvas>
+<svg id="bob" viewBox="0 -104 92 304" aria-hidden="true"><g stroke="#12324a" stroke-linejoin="round" stroke-linecap="round"><path d="M46 -104C41 -50 52 10 46 74" fill="none" stroke-width="5"/><path d="M46 172c0 14 1 20-7 20s-9-8-9-8l-1 7" fill="none" stroke-width="5.500"/><rect x="38" y="66" width="16" height="20" rx="5" fill="#ff5a4f" stroke-width="6"/><rect x="39" y="152" width="14" height="18" rx="5" fill="#fff" stroke-width="6"/><circle cx="46" cy="121" r="37" fill="#fff" stroke-width="7"/><path d="M9 121a37 37 0 0 1 74 0q-37 12-74 0Z" fill="#ff4538" stroke-width="6"/></g><path d="M19 141a32 32 0 0 0 46 8" fill="none" stroke="#cfdfe4" stroke-width="7" stroke-linecap="round"/><path d="M22 107q5-11 15-14" fill="none" stroke="#fff" stroke-width="7" stroke-linecap="round"/><circle cx="47" cy="91.500" r="3.500" fill="#fff"/></svg>
+<button id="bPlay" aria-label="Go fishing: start the game"><canvas id="sPlay"></canvas></button><button id="bSet" aria-label="Settings" aria-controls="panel"><canvas id="sSet"></canvas></button><button id="bHow" aria-label="Controls" aria-expanded="false" aria-controls="how"><canvas id="sHow"></canvas></button></div>
+<div id="how" hidden><b>W / S</b>throttle and reverse<br><b>A / D</b>steer<br><b>Drag, scroll</b>look around, zoom<br><b>C</b>view from the helm<br><b>F</b>free cam (E up, Q down, Shift faster)<br><b>R</b>reset the boat<br><b>1–4</b>water, glassy to rough<br><b>Esc</b>main menu</div></div>
+<div class="hud" id="fps" hidden>-- fps</div>
+<div class="hud" id="sea" role="group" aria-label="Water conditions"></div>
+<div class="hud" id="speed"><b id="kn">0</b><span>knots</span><div id="thr"><i></i></div><div id="gear">Neutral</div></div>
+<div class="hud" id="help">W / S throttle and reverse<br>A / D steer<br>Drag to look, scroll to zoom<br>C helm view, F free cam, R reset, 1–4 water</div>
+<script type="module" src="src/main.js"></script></body></html>

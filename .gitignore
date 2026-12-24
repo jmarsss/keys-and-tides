@@ -1,0 +1,8 @@
+.DS_Store
+__pycache__/
+*.blend1
+# Unreal rebuilds these by itself
+FishingGame/Binaries/
+FishingGame/DerivedDataCache/
+FishingGame/Intermediate/
+FishingGame/Saved/

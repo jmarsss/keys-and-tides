@@ -1,0 +1,32 @@
+# Keys & Tides (Water Physics)
+
+Built in three.js first, so it plays in a browser on the Mac. The Unreal version comes later (see the bottom).
+
+Start it with `python3 serve.py`, then open http://localhost:8123 (needs internet: three.js loads from a CDN).
+
+Controls: W/S throttle and reverse, A/D steer, drag to look, scroll to zoom, C helm view, F free cam (W/A/S/D fly, E up, Q down, Shift faster, scroll changes speed; it can go underwater), R reset, 1-4 water conditions, Esc main menu. The three-line button (top left) has time of day, bloom, water type (Keys, Inshore, Deep blue) engine power, an Underwater camera switch (lets the normal boat camera go under too), a Show FPS switch and a Main menu button. The game starts at full Retina sharpness; if frames come late it lowers sharpness, never below 70%, to protect 60 fps and raises it again when the Mac is free (`sharpness` in `src/main.js`). Best in Chrome; Safari runs it slowly.
+
+Main menu: `src/menu.js` draws the cartoon logo and the weathered wood signs; `src/main.js` steers the boat round a circle behind it (`CIRCLE`, `autopilot`) and drifts the camera with the mouse.
+
+| File | What it does |
+|---|---|
+| `src/ocean.js` | Wind waves (FFT). Edit `SEA_STATES` to change wind speed (m/s) and fetch (m of open water) |
+| `src/wake.js` | The boat's own waves and foam. Foam fade times are the `exp(-uDt/...)` lines |
+| `src/boat.js` | Hull forces, engine, steering. Impact splash is `slam` (`SLAM` = slowest hit that splashes). Mass, balance point and thrust are near the top and in `step` |
+| `src/water.js` | How the water looks: colour, sandy bottom, seagrass, foam. Edit `WATERS` for new places |
+| `src/shore.js` | The islands: height map (`KEY`, `ISLETS`: x, z, radius, kind 0 mangrove / 1 sand cay / 2 half and half, stretch, turn), beach, planting, dock, thatched hut, shadows, and the waves that break on the beach (`SURF_H`, `PER`) |
+| `src/bubbles.js` | Propeller bubbles under water: blade-tip spirals, exhaust, milky jet. Amounts are the `n(...)` lines in `emit` |
+| `src/spray.js`, `src/sky.js` | Droplets, mist and torn sheets of water; sky, sun and clouds |
+| `tools/make_web_textures.py` | Packs `foam.png` and `seabed.png` for the browser |
+| `tools/make_foliage.py` | Models real leaves in Blender and photographs them into `assets/foliage.png` and `foliage_n.png` (about 30 s) |
+| `tools/make_shoreline.py` | Builds palms, mangroves, sea grape, sea oats, bushes, rocks, hut and dock in Blender, with simpler versions for far away. Overwrites `assets/shoreline.blend` and `.glb` |
+| `tools/make_motorboat.py` | Builds the boat in Blender. This overwrites `assets/motorboat.blend` and `.glb` |
+
+A new boat needs a `HullCollider` mesh (closed, low-poly hull), a `WaterMask` lid, and `Outboard` / `Propeller` / `SteeringWheel` objects, with the bow along +Y in Blender. Material names matter: `Boat.detail` hides small and inside parts in the mirror and underwater passes by name.
+
+## Unreal version (parked)
+
+- Play: double-click `Play Fishing Game.command` (Esc quits), or open `FishingGame/FishingGame.uproject` and press Play.
+- Controls: W/S throttle, A/D steer, mouse look, scroll zoom, C helm view, R reset, 1-4 water (glassy to rough), -/= engine power, L best lighting (slower).
+- `FishingGame/Source/FishingGame/`: `WaterSim` (waves, wake, foam), `WaterThreads` (its own CPU threads), `WaterActor` (drawing, spray), `BoatPawn` (hull physics, controls, camera).
+- `tools/export_unreal.py` exports the Blender boat; `FishingGame/Scripts/setup_project.py` rebuilds the imported assets, materials and Lake level.
