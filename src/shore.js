@@ -106,10 +106,9 @@ export class Shore {
     const HEAD = `uniform vec3 uSun, uSunC, uAmb, uAbs, uSca; uniform float uUnder; uniform samplerCube tSky; uniform sampler2D tBed; uniform float uTime, uClip; varying vec3 vW, vN; ${LAND} ${SAND}
       vec3 haze(vec3 c){ ${MURK} vec3 V = vW-cameraPosition; float d = length(V); return mix(c, textureLod(tSky, normalize(vec3(V.x,.02*d,V.z)), 3.).rgb, 1.-exp(-pow(d/5200.,1.2))); }`;
     // ---- beach and ground
-    const S = 1, G = SIZE / S - 1, id = new Int32Array((G + 1) * (G + 1)).fill(-1), P = [], I = [], at = (i, j) => { const q = j * (G + 1) + i; if (id[q] < 0) { const x = CX - SIZE / 2 + (i + .5) * S, z = CZ - SIZE / 2 + (j + .5) * S; id[q] = P.length / 3; P.push(x, this.height(x, z), z); } return id[q]; };
-    for (let j = 0; j < G; j++) for (let i = 0; i < G; i++) { const x = CX - SIZE / 2 + (i + 1) * S, z = CZ - SIZE / 2 + (j + 1) * S; if (this.height(x, z) < -1.3) continue; const a = at(i, j), b = at(i + 1, j), c = at(i, j + 1), d = at(i + 1, j + 1); I.push(a, c, b, b, c, d); }
-    const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.setIndex(I);
-    this.ground = new THREE.Mesh(g, new THREE.ShaderMaterial({ uniforms: lit, vertexShader: 'varying vec3 vW, vN; void main(){ vW = position; vN = vec3(0,1,0); gl_Position = projectionMatrix*viewMatrix*vec4(vW,1.); }', fragmentShader: `${HEAD}
+    const S = 1, G = SIZE / S - 1, id = new Int32Array((G + 1) * (G + 1)).fill(-1), P = [], tiles = new Map(), TILE = 32, at = (i, j) => { const q = j * (G + 1) + i; if (id[q] < 0) { const x = CX - SIZE / 2 + (i + .5) * S, z = CZ - SIZE / 2 + (j + .5) * S; id[q] = P.length / 3; P.push(x, this.height(x, z), z); } return id[q]; };
+    for (let j = 0; j < G; j++) for (let i = 0; i < G; i++) { const x = CX - SIZE / 2 + (i + 1) * S, z = CZ - SIZE / 2 + (j + 1) * S; if (this.height(x, z) < -1.3) continue; const a = at(i, j), b = at(i + 1, j), c = at(i, j + 1), d = at(i + 1, j + 1), k = (j / TILE | 0) * 1000 + (i / TILE | 0); if (!tiles.has(k)) tiles.set(k, []); tiles.get(k).push(a, c, b, b, c, d); }
+    const sandMat = new THREE.ShaderMaterial({ uniforms: lit, vertexShader: 'varying vec3 vW, vN; void main(){ vW = position; vN = vec3(0,1,0); gl_Position = projectionMatrix*viewMatrix*vec4(vW,1.); }', fragmentShader: `${HEAD}
       void main(){ if (vW.y < uClip) discard; vec2 p = vW.xz, pr = mat2(.8,.6,-.6,.8)*p; vec4 g = land(p); float e = 1.; vec3 L = normalize(vec3(land(p-vec2(e,0)).r-land(p+vec2(e,0)).r, 2.*e, land(p-vec2(0,e)).r-land(p+vec2(0,e)).r)), V = cameraPosition-vW;
         float d = length(V), px = max(length(dFdx(p)),length(dFdy(p))); V /= d;
         float r1 = texture2D(tBed,p/4.6).r, r2 = texture2D(tBed,p.yx/1.9+.4).g, r3 = texture2D(tBed,p/.8).r, r4 = texture2D(tBed,p/17.).g, r6 = texture2D(tBed,pr/47.).r;
@@ -139,8 +138,10 @@ export class Shore {
         // wet sand mirrors the sky: a clear reflection in the film of water, a dull sheen where it has soaked in
         float shine = max(film,wet*.45)*(1.-weed)*(1.-shell*.5); if (shine > .01) { vec3 M = normalize(mix(N,L,.55+.42*film)), R = reflect(-V,M); R.y = abs(R.y); float F = .02+.98*pow(1.-max(dot(M,V),0.),5.);
           col = mix(col, textureLod(tSky,R,mix(5.,2.2,film)).rgb, F*shine); vec3 H = normalize(V+uSun); col += uSunC*sh*shine*mix(.05,.9,film)*pow(max(dot(M,H),0.),mix(40.,420.,film)); }
-        gl_FragColor = vec4(haze(col),1.); }` }));
-    this.group.add(this.ground); this.ground.renderOrder = 1;
+        gl_FragColor = vec4(haze(col),1.); }` });
+    // cut into squares, so only the ones in view are drawn, and the mirror in the water can skip those that lie under it
+    this.ground = new THREE.Object3D(); this.group.add(this.ground); const shared = new THREE.Float32BufferAttribute(P, 3);
+    for (const I of tiles.values()) { const g = new THREE.BufferGeometry(), box = new THREE.Box3(), v = new THREE.Vector3(); g.setAttribute('position', shared); g.setIndex(I); for (const i of I) box.expandByPoint(v.fromBufferAttribute(shared, i)); g.boundingBox = box; g.boundingSphere = box.getBoundingSphere(new THREE.Sphere()); const m = new THREE.Mesh(g, sandMat); m.renderOrder = 1; m.top = box.max.y; this.ground.add(m); }
     // ---- plants and dock, all modelled in Blender (tools/make_shoreline.py)
     const VS = inst => `attribute vec4 aCol; varying vec4 vC; varying vec3 vW, vN; varying vec2 vU; varying float vT; uniform float uTime;
       void main(){ mat4 m = modelMatrix${inst ? '*instanceMatrix' : ''}; vec4 w = m*vec4(position,1.); vec2 o0 = m[3].xz; float ph = o0.x*.13+o0.y*.11, gust = .6+.4*sin(uTime*.31+o0.x*.02);
@@ -194,7 +195,7 @@ export class Shore {
 #ifdef USE_INSTANCING
 w = instanceMatrix*w;
 #endif
-gl_Position = projectionMatrix*modelViewMatrix*w; }`, fragmentShader: `${CUT} void main(){ if (vU.x < 2. && keep(texture2D(tLeaf,vU).a) < .5) discard; gl_FragColor = vec4(1.); }` }); this.last = new THREE.Vector3(); this.fr = new THREE.Frustum(); this.sp = new THREE.Sphere();
+gl_Position = projectionMatrix*modelViewMatrix*w; }`, fragmentShader: `${CUT} void main(){ if (vU.x < 2. && keep(texture2D(tLeaf,vU).a) < .5) discard; gl_FragColor = vec4(1.); }` }); this.last = new THREE.Vector3(); this.fr = new THREE.Frustum(); this.pm = new THREE.Matrix4();
     this.cam = new THREE.OrthographicCamera(); this.scene = new THREE.Scene();
   }
   /** ground height at a spot; very deep away from land */
@@ -226,14 +227,20 @@ gl_Position = projectionMatrix*modelViewMatrix*w; }`, fragmentShader: `${CUT} vo
   sea(big, bed, dt) { const S = this.uniforms.uSea.value; S.set(bed.x, bed.y * .3, S.z + (big - S.z) * (1 - Math.exp(-dt / (big > S.z ? .6 : 1.5)))); }
   /** choose which plants to draw and how detailed. all = every plant (for the shadow map) */
   cull(cam, all, low) {
-    if (!all) this.fr.setFromProjectionMatrix(new THREE.Matrix4().multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse));
-    const P = cam.position, V = this.sp;
-    for (const n in this.kinds) { const k = this.kinds[n], m = k.mesh, c = [0, 0, 0], last = m.length - 1; let roots = 0;
-      for (const p of k.list) p.d = Math.hypot(p.x - P.x, p.z - P.z); if (!all && !low) k.list.sort((a, b) => a.d - b.d);      // nearest first: leaves hidden behind nearer ones are skipped. Hardly any work, the list is almost in order already
-      for (const p of k.list) { const d = p.d; let L = all ? Math.min(1, last) : 0; if (!all) { if (d > k.end * (low ? .5 : 1) || P.y < 9 && (p.back > 13 && d > 70 || p.back > 19 && d > 16)) continue;   // too small to see, or hidden behind the front row
-          if (d > 14) { V.center.set(p.x, 3, p.z); V.radius = k.r + 3; if (!this.fr.intersectsSphere(V)) continue; } while (L < last && d > k.near[L] * (low ? .4 : 1)) L++; }
-        m[L].setMatrixAt(c[L]++, p.m); if (k.root && (all || d < (p.back > 5 ? 22 : 60))) k.root.setMatrixAt(roots++, p.m); }
-      m.forEach((x, i) => { x.count = c[i]; x.instanceMatrix.needsUpdate = true; }); if (k.root) { k.root.count = roots; k.root.instanceMatrix.needsUpdate = true; } }
+    if (!all) { this.nearby(cam.position); this.fr.setFromProjectionMatrix(this.pm.multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse)); }
+    const F = this.fr.planes, seen = (x, z, r) => { for (let i = 0; i < 6; i++) { const n = F[i].normal; if (n.x * x + n.y * 3 + n.z * z + F[i].constant < -r) return false; } return true; };
+    const set = (m, i, e) => { const A = m.instanceMatrix.array; for (let k = 0, o = i * 16; k < 16; k++) A[o + k] = e[k]; }, send = (m, n) => { m.count = n; const a = m.instanceMatrix; if (n) { a.clearUpdateRanges(); a.addUpdateRange(0, n * 16); a.needsUpdate = true; } };   // only the plants really drawn are sent to the graphics chip
+    for (const n in this.kinds) { const k = this.kinds[n], m = k.mesh, c = [0, 0, 0], last = m.length - 1, end = k.end * (low ? .5 : 1), f = low ? .4 : 1; let roots = 0;
+      for (const p of all ? k.list : k.close) { const d = p.d; let L = all ? Math.min(1, last) : 0; if (!all) { if (d > end) break; if (d > 14 && !seen(p.x, p.z, k.r + 3)) continue; while (L < last && d > k.near[L] * f) L++; }
+        const e = p.m.elements; set(m[L], c[L]++, e); if (k.root && (all || d < (p.back > 5 ? 22 : 60))) set(k.root, roots++, e); }
+      m.forEach((x, i) => send(x, c[i])); if (k.root) send(k.root, roots); }
+  }
+  /** Which plants are close enough to matter, nearest first: leaves hidden behind nearer ones are skipped. There are thousands, so this is only worked out again once the camera has moved a little */
+  nearby(P) {
+    if (this.from && this.from.distanceToSquared(P) < this.stay * this.stay) return; (this.from ||= new THREE.Vector3()).copy(P); let least = 99;
+    for (const n in this.kinds) { const k = this.kinds[n], c = k.close = []; for (const p of k.list) p.d = Math.hypot(p.x - P.x, p.z - P.z); k.list.sort((a, b) => a.d - b.d); if (k.list.length) least = Math.min(least, k.list[0].d);      // hardly any work, the list is almost in order already
+      for (const p of k.list) { if (p.d > k.end) break; if (!(P.y < 9 && (p.back > 13 && p.d > 70 || p.back > 19 && p.d > 16))) c.push(p); } }      // the rest are too small to see, or hidden behind the front row
+    this.stay = clamp(least * .1, .05, 1.5);
   }
   /** shadows of trees and dock; only redrawn when the sun has moved */
   shadows() {
@@ -244,6 +251,8 @@ gl_Position = projectionMatrix*modelViewMatrix*w; }`, fragmentShader: `${CUT} vo
     this.scene.add(this.group); this.scene.overrideMaterial = this.depthMat; r.setRenderTarget(this.rt); r.clear(); const au = r.shadowMap.autoUpdate; r.render(this.scene, c); r.setRenderTarget(prev); r.shadowMap.autoUpdate = au; this.ground.visible = vis; p.add(this.group);
     this.uniforms.uShadeM.value.set(.5, 0, 0, .5, 0, .5, 0, .5, 0, 0, .5, .5 - .0002, 0, 0, 0, 1).multiply(c.projectionMatrix).multiply(c.matrixWorldInverse);
   }
+  /** mirror in the water: leave out ground that lies below height y */
+  above(y) { for (const m of this.ground.children) m.visible = m.top > y; }
   /** underwater view: only what stands in the water */
   submerged(on) { this.group.children.forEach(m => m.visible = !on || m === this.dockMesh || this.roots.includes(m)); }
 }

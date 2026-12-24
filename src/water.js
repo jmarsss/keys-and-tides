@@ -35,8 +35,13 @@ const FRAG = `
   uniform float uL[3], uVar[3]; uniform vec2 uWakeC, uFarC; uniform vec3 uSun, uSunC, uAmb, uBoat; uniform vec3 uAbs, uSca, uBed; uniform vec2 uFwd, uNF; uniform float uTime;
   varying vec2 vP; varying vec3 vW; varying vec4 vR, vC; varying float vH, vDm; ${LAND} ${SAND}
   vec4 bedT(vec2 u){ return texture(tSand,vec3(u.x,1.-u.y,5.)); }
+  // The same picture, but the blur level is worked out once per pixel instead of on every look-up: on a laptop this is several times cheaper. k = log2 of how many metres the picture covers.
+  // soft: 1 when looking down through the moving surface, which hides the finest detail anyway
+  float gLod = 0.; void footprint(vec2 p, float soft){ gLod = soft+.25*log2(max(dot(dFdx(p),dFdx(p))*dot(dFdy(p),dFdy(p)),1e-14))+10.3; }
+  void scatter(vec2 p){ float a = gLod; footprint(p,0.); gLod = clamp(gLod,a,a+5.); }                       // waves bend neighbouring lines of sight apart: they land further from each other, so less detail is needed
+  vec4 bedL(vec2 u, float k){ return textureLod(tSand,vec3(u.x,1.-u.y,5.),max(gLod-k,0.)); }
   float lin(float z){ return uNF.x*uNF.y/(uNF.y-z*(uNF.y-uNF.x)); }
-  float bedY(vec2 p){ vec4 g = land(p); if (g.g > .999) return g.r; return mix(-max(.7, uBed.x*deepMap(p)-uBed.y*(bedT(p.yx/93.+.31).r-.565)*.6), g.r, g.g); }
+  float bedY(vec2 p){ vec4 g = land(p); if (g.g > .999) return g.r; return mix(-max(.7, uBed.x*deepMap(p)-uBed.y*(textureLod(tSand,vec3(p.y/93.+.31,1.-(p.x/93.+.31),5.),1.).r-.565)*.6), g.r, g.g); }
   // is the boat between this point and the light? follows the ray up through slices of the real hull outline
   float shade(vec3 p, vec3 sd, float soft){
     vec3 q = p-uBoat; float reach = 4.5+soft+max(.9-q.y,0.)/max(sd.y,.03); if (dot(q.xz,q.xz) > reach*reach) return 1.;   // too far from the boat to be in its shadow
@@ -46,20 +51,20 @@ const FRAG = `
     return 1.-k; }
   // colour of the bottom at p: sand and seagrass, lit by sunlight that the waves above gather and spread
   vec3 seabed(vec2 p, float d, float dist){
-    float near = 1.-smoothstep(18.,70.,dist), r1 = bedT(p/4.6).b, r2 = bedT(p.yx/1.9+.4).g, r3a = bedT(p.yx/37.+.1).g;
-    float g = bedT(p/140.).g*.62 + bedT(p.yx/23.+.2).g*.30 + mix(.5,bedT(p/3.1).g,near)*.08, th = mix(.80,.30,uBed.z), fine = mix(.5,bedT(p/.9).g,near), clump = bedT(p.yx/6.3+.6).g,
+    float near = 1.-smoothstep(18.,70.,dist), r1 = bedL(p/4.6,2.20).b, r2 = bedL(p.yx/1.9+.4,0.93).g, r3a = bedL(p.yx/37.+.1,5.21).g;
+    float g = bedL(p/140.,7.13).g*.62 + bedL(p.yx/23.+.2,4.52).g*.30 + mix(.5,bedL(p/3.1,1.63).g,near)*.08, th = mix(.80,.30,uBed.z), fine = mix(.5,bedL(p/.9,-0.15).g,near), clump = bedL(p.yx/6.3+.6,2.66).g,
       grass = clamp(smoothstep(th-.075,th+.10,g)*1.7-(fine*.55+clump*.45)*.75,0.,1.)*smoothstep(.7,1.5,d)*(1.-smoothstep(5.,9.,d))*mix(1.,.62,smoothstep(20.,170.,dist));   // turtle grass thins out into bare sand; far off, the water between washes it out
     vec3 col = mix(mix(vec3(.52,.47,.38),vec3(.68,.63,.54),r1*.6+r2*.4), mix(vec3(.055,.080,.030),vec3(.155,.190,.070),fine), grass*.90); col *= mix(vec3(.30,.258,.215), vec3(1.), smoothstep(-.12,1.5,d));   // wet sand is darker
     float bare = 1.-grass; vec3 l = -refract(-uSun, vec3(0,1,0), .75);
     if (dist < 110. && bare > .05) {                                    // ripples in the sand, in patches, with dark bits gathered in the troughs; grains and shells close by
-      float fade = 1.-smoothstep(45.,110.,dist), lod = log2(max(dist*.42,1.)), k = (.35+.65*smoothstep(.40,.60,r3a))*smoothstep(.10,.55,d)*(1.-smoothstep(5.,11.,d))*fade*bare; vec2 q = p+vec2(r3a,bedT(p/29.+.7).r)*1.9;
+      float fade = 1.-smoothstep(45.,110.,dist), lod = max(log2(max(dist*.42,1.)),gLod-1.2), k = (.35+.65*smoothstep(.40,.60,r3a))*smoothstep(.10,.55,d)*(1.-smoothstep(5.,11.,d))*fade*bare; vec2 q = p+vec2(r3a,bedL(p/29.+.7,4.86).r)*1.9;
       vec4 rp = textureLod(tSand,vec3((mat2(.86,.51,-.51,.86)*q)/2.6,2.),lod); col *= mix(1.,clamp(1.-dot(slopeOf(rp,1.),l.xz/l.y)*1.15,.5,1.5)*(.80+.40*rp.b),k);
       if (dist < 22.) { float nr = 1.-smoothstep(9.,22.,dist); vec4 gr = textureLod(tSand,vec3(p/.40,0.),lod+2.4), sh = textureLod(tSand,vec3(p/1.6,3.),lod+.6); col *= 1.+(gr.b-.5)*1.5*nr*bare; col = mix(col, vec3(.70,.64,.55)*(.4+.8*sh.b)*mix(.55,1.,smoothstep(0.,1.,d)), smoothstep(.72,.80,sh.g)*nr*bare*.8); }
     }
     float cau = 1.;
     if (near > .01 && d < 12.) {
-      vec2 q = p + l.xz/l.y*d; float k = .25*d, h1 = .29, h2 = .10, lod = 2.+.35*d;
-      #define S1(o) textureLod(tSlope[1],(q+o)/uL[1],0.).xy
+      vec2 q = p + l.xz/l.y*d; float k = .25*d, h1 = .29, h2 = .10, lod = 2.+.35*d, lod1 = max(gLod-2.-log2(uL[1]),0.);
+      #define S1(o) textureLod(tSlope[1],(q+o)/uL[1],lod1).xy
       #define S2(o) textureLod(tSlope[2],(q+o)/uL[2],lod).xy
       vec2 dx = (S1(vec2(h1,0))-S1(vec2(-h1,0)))/(2.*h1) + (S2(vec2(h2,0))-S2(vec2(-h2,0)))/(2.*h2), dy = (S1(vec2(0,h1))-S1(vec2(0,-h1)))/(2.*h1) + (S2(vec2(0,h2))-S2(vec2(0,-h2)))/(2.*h2);
       float J = (1.+k*dx.x)*(1.+k*dy.y)-k*k*dx.y*dy.x; cau = mix(1., clamp(.25+.70/(abs(J)+.18),.4,2.7), near*.9);
@@ -68,7 +73,7 @@ const FRAG = `
   }
   void main(){
     vec3 E = cameraPosition-vW; float dist = length(E); vec3 V = E/dist;
-    float px = sqrt(length(dFdx(vP))*length(dFdy(vP)));
+    float px = sqrt(length(dFdx(vP))*length(dFdy(vP))); footprint(vP,1.);
     vec4 s = vec4(0); float lost = .00035;
     // slopes from every wave cascade; what is too small to see at this distance becomes roughness instead
     #define C(i) s += texture2D(tSlope[i], vP/uL[i]+.5/256.); lost += uVar[i]*smoothstep(0.,6.,log2(max(px*256./uL[i],1e-4)));
@@ -106,7 +111,7 @@ const FRAG = `
     vec3 spec = uSunC*.65*min(Fh*D/(4.*max(NoV,.08))*step(.0001,NoL), 90.)*sh*(1.-foam);
     // look down through the surface: bend the view ray, find the bottom, and fade it by what the water in between absorbs
     float cl = clamp(wf.b*.8+caps*.2+max(sf.y-.45,0.)*.9,0.,1.); vec3 Nr = normalize(mix(vec3(0,1,0),N,.6)), T = refract(-V,Nr,.75); T.y = min(T.y,-.25);
-    float bd = max(.02, dep); vec2 bp = vW.xz-T.xz/T.y*bd; bd = max(.02, vW.y-bedY(bp)); bp = vW.xz-T.xz/T.y*bd; float path = bd/-T.y;
+    float bd = max(.02, dep); vec2 bp = vW.xz-T.xz/T.y*bd; bd = max(.02, vW.y-bedY(bp)); bp = vW.xz-T.xz/T.y*bd; float path = bd/-T.y; scatter(bp);
     vec3 irr = uAmb*.95 + uSunC*.40*max(uSun.y,0.), ext = uAbs+uSca, trn = exp(-ext*path);
     vec3 deep = uSca/ext*irr*.36, body = deep*(1.-trn)*mix(.55,1.,sh); if (max(trn.g,trn.b) > .01) body += seabed(bp, bd, dist)*trn*mix(vec3(1.),vec3(.34,.31,.25),lg.b*onLand*smoothstep(-9.,-.5,lg.a));   // dark mud and roots in front of the mangroves
 
@@ -134,21 +139,21 @@ export const VEIL = `
 const FN = FRAG.slice(0, FRAG.indexOf('  void main(){')) + VEIL;
 const UNDER = `${FN}
   void main(){
-    vec3 I = vW-cameraPosition; float dist = length(I); I /= dist;
+    vec3 I = vW-cameraPosition; float dist = length(I); I /= dist; footprint(vW.xz,0.);
     vec4 s = texture2D(tSlope[0],vP/uL[0]+.5/256.)+texture2D(tSlope[1],vP/uL[1]+.5/256.)+texture2D(tSlope[2],vP/uL[2]+.5/256.);
     vec2 wq = abs(vW.xz-uWakeC); float inW = 1.-smoothstep(${(WAKE_L * .40).toFixed(1)},${(WAKE_L * .49).toFixed(1)},max(wq.x,wq.y)); vec2 wuv = vW.xz/${WAKE_L.toFixed(1)}; s += texture2D(tWakeS,wuv)*inW; vec4 wf = max(texture2D(tFoam,wuv),0.)*inW; s *= vDm;
     vec3 N = -normalize(vec3(-s.x/max(1.+s.z,.35),1.,-s.y/max(1.+s.w,.35))); if (dot(N,I) > -.02) N = normalize(N-I*(.02+dot(N,I)));
     // straight up you look out through a round window; outside it the surface is a mirror (total internal reflection)
     vec3 T = refract(I,N,1.333), R = reflect(I,N); float F = 1.; vec3 sky = vec3(0.);
     if (dot(T,T) > .1) { float c = clamp(-dot(T,N),0.,1.); F = .02+.98*pow(1.-c,5.); T.y = max(T.y,.01); sky = textureLod(tSky,normalize(T),1.).rgb + uSunC*min(12.,40.*pow(max(dot(normalize(T),uSun),0.),900.))*landShade(vW)*shade(vW,uSun,.06); }
-    R.y = min(R.y,-.04); float bd = max(.05,vW.y-bedY(vW.xz)); vec2 bp = vW.xz+R.xz/-R.y*bd; bd = max(.05,vW.y-bedY(bp)); float path = min(bd/-R.y,80.); bp = vW.xz+R.xz*path;
+    R.y = min(R.y,-.04); float bd = max(.05,vW.y-bedY(vW.xz)); vec2 bp = vW.xz+R.xz/-R.y*bd; bd = max(.05,vW.y-bedY(bp)); float path = min(bd/-R.y,80.); bp = vW.xz+R.xz*path; scatter(bp);
     vec3 refl = murk(seabed(bp,bd,dist+path),normalize(R),path), col = mix(sky,refl,F);
     float cov = clamp(wf.r*.8+wf.g*.4,0.,1.), foam = smoothstep(1.-cov,1.35-cov,texture(tSand,vec3(vW.xz/1.55,4.)).r*.94+.03)*smoothstep(.015,.14,cov); vec3 irr = uAmb*.95+uSunC*.40*max(uSun.y,0.);
     col = mix(col, irr*vec3(.40,.52,.54), max(foam*.85,clamp(wf.b*.45,0.,.6)));       // foam and bubbles glow white against the light
     gl_FragColor = vec4(murk(col,I,dist),1.);
   }`;
 const BED_VS = `uniform vec2 uAt; varying vec3 vW; void main(){ vec2 p = uAt+position.xz; float y = bedY(p); vW = vec3(p.x, y-.07*smoothstep(-1.55,-1.25,y), p.y); gl_Position = projectionMatrix*viewMatrix*vec4(vW,1.); }`;
-const BED_FS = `void main(){ vec3 I = vW-cameraPosition; float dist = length(I); I /= dist; gl_FragColor = vec4(murk(seabed(vW.xz,max(-vW.y,.05),dist),I,dist),1.); }`;
+const BED_FS = `void main(){ vec3 I = vW-cameraPosition; float dist = length(I); I /= dist; footprint(vW.xz,0.); gl_FragColor = vec4(murk(seabed(vW.xz,max(-vW.y,.05),dist),I,dist),1.); }`;
 const TUFT = 26;                                                        // metres around the camera that get real blades of grass
 const BLADE_VS = `attribute vec4 aAt; uniform vec2 uAt; varying vec3 vW; varying vec2 vB; void main(){
     vec2 q = uAt+(fract((aAt.xy*${TUFT.toFixed(1)}-uAt)/${TUFT.toFixed(1)}+.5)-.5)*${TUFT.toFixed(1)}; float y = bedY(q), d = -y, th = mix(.80,.30,uBed.z);
@@ -187,7 +192,7 @@ export class Water {
   /** everything only seen from below: the underside of the surface, the sea bed and its grass. Call once, after all uniforms are in place. */
   makeUnder() {
     this.top = this.levels.map(l => l.material); this.low = this.top.map(m => { const u = new THREE.ShaderMaterial({ vertexShader: VERT, fragmentShader: UNDER, defines: m.defines, side: THREE.DoubleSide }); u.uniforms = m.uniforms; return u; });
-    const at = this.at = { value: new THREE.Vector2() }, make = (vs, fs, side) => { const m = new THREE.ShaderMaterial({ vertexShader: FN.replace(/varying vec2 vP; varying vec3 vW;.*?;\s*varying float vH, vDm;/s, '') + vs, fragmentShader: FN.replace(/varying vec2 vP; varying vec3 vW;.*?;\s*varying float vH, vDm;/s, 'varying vec3 vW;') + fs, defines: { PI: '3.14159265' }, side }); m.uniforms = { ...this.top[0].uniforms, uAt: at }; return m; };
+    const at = this.at = { value: new THREE.Vector2() }, make = (vs, fs, side) => { const m = new THREE.ShaderMaterial({ vertexShader: FN.replace(/varying vec2 vP; varying vec3 vW;.*?;\s*varying float vH, vDm;/s, '').replace(/void footprint.*/, '').replace(/void scatter.*/, '') + vs, fragmentShader: FN.replace(/varying vec2 vP; varying vec3 vW;.*?;\s*varying float vH, vDm;/s, 'varying vec3 vW;') + fs, defines: { PI: '3.14159265' }, side }); m.uniforms = { ...this.top[0].uniforms, uAt: at }; return m; };
     const RI = 152, SE = 96, p = [0, 0, 0], ix = []; for (let i = 0; i < RI; i++) for (let j = 0; j < SE; j++) { const r = .3 * 1.058 ** i, a = j / SE * Math.PI * 2; p.push(Math.cos(a) * r, 0, Math.sin(a) * r); }
     for (let j = 0; j < SE; j++) { const k = (j + 1) % SE; ix.push(0, 1 + k, 1 + j); for (let i = 0; i < RI - 1; i++) { const a = 1 + i * SE + j, b = 1 + i * SE + k; ix.push(a, b, a + SE, b, b + SE, a + SE); } }
     const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(p, 3)); g.setIndex(ix); this.bed = new THREE.Mesh(g, make(BED_VS, BED_FS, THREE.DoubleSide));

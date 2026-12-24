@@ -43,7 +43,7 @@ export class Spray {
       d[o] += d[o + 3] * dt; d[o + 1] += d[o + 4] * dt; d[o + 2] += d[o + 5] * dt; d[o + 6] += dt; let dead = d[o + 6] > d[o + 7];
       L.set(d[o] - g.x, d[o + 1] - g.y, d[o + 2] - g.z);
       if (L.x * L.x + L.z * L.z < 12) { L.applyQuaternion(iq); if (L.z < 2.75 && L.z > -3.1 && L.y > .25 && L.y < 1.5 && Math.abs(L.x) < 1.15 * (1 - Math.max(0, ((2.8 - L.z) / 6 - .35) / .65) ** 2.6) + (m ? .25 : 0)) { if (m) d[o + 6] += dt * 5; else dead = true; } }   // the hull is in the way
-      if (!dead && (kind ? (i & 3) === f || d[o + 6] === dt : d[o + 4] < 0 && d[o + 6] > .08)) d[o + 12] = this.ocean.sample(d[o], d[o + 2], 0, w, 1)[0];
+      if (!dead && ((i & 3) === f || kind && d[o + 6] === dt)) d[o + 12] = this.ocean.sample(d[o], d[o + 2], 0, w, 1)[0];
       if (!dead && d[o + 4] < 0 && d[o + 6] > .08 && d[o + 1] < d[o + 12]) {
         if (m) { d[o + 1] = d[o + 12]; d[o + 4] = 0; if (Math.random() < dt * 3) this.wake.splat(d[o], d[o + 2], .3, .03, .03, 0); }      // mist settles on the water and thins out there
         else { dead = true; if (kind) this.wake.splat(d[o], d[o + 2], .16 + d[o + 8] * .4, .10, .05, 0); else this.wake.splat(d[o], d[o + 2], .06 + d[o + 8] * 4, .12, .05, 0); }

@@ -45,7 +45,8 @@ export class Bubbles {
     }
     from.copy(p);
   }
-  update(dt, boat) {
+  update(dt, boat, on = true) {
+    if (!on) { this.n = 0; this.last = null; return; }                   // the camera cannot go under water now, so nobody can see them
     this.emit(dt, boat); const d = this.d, A = this.a.array, B = this.b.array, f = this.frame = this.frame + 1 & 3, kick = Math.sqrt(dt * 6);
     for (let i = 0; i < this.n; i++) {
       const o = i * S, puff = d[o + 10] > .5; if ((i & 3) === f && (puff || d[o + 1] > d[o + 12] - .8)) d[o + 12] = this.ocean.sample(d[o], d[o + 2], 0, this.o, 1)[0];

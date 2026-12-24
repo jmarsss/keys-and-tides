@@ -23,8 +23,9 @@ export class Wake {
   constructor(renderer, far = false) {
     const N = 512, FN = 1024, WAKE = this.L = far ? FAR_L : WAKE_L, COMMON = common(WAKE); this.wide = far; this.wait = 0;
     this.r = renderer; this.a = target(N); this.b = target(N);
-    this.out = target(N, { count: 2, type: THREE.HalfFloatType, mips: true, aniso: 4 });
-    this.foam = [0, 1].map(() => target(FN, { type: THREE.HalfFloatType, mips: true, aniso: 4 })); this.fi = 0;
+    const fine = far ? { linear: true } : { mips: true, aniso: 4 };                       // the far version is only ever read through `both`, which has its own smaller copies
+    this.out = target(N, { count: 2, type: THREE.HalfFloatType, ...fine });
+    this.foam = [0, 1].map(() => target(FN, { type: THREE.HalfFloatType, ...fine })); this.fi = 0;
     this.wipe();
     this.fft = new FFT(N);
     const sh = this.sh = { uC: { value: new THREE.Vector2() }, uB: { value: new THREE.Vector2() }, uF: { value: new THREE.Vector2(0, -1) }, uDt: { value: 0 }, uTime: { value: 0 }, uGone: { value: 6 } };
@@ -91,19 +92,23 @@ export class Wake {
     }
   }
   /** flat water, no foam: at the start, and when the boat is put somewhere else, or its old trail would turn up around the new place */
-  wipe() { for (const t of [this.a, this.b, this.out, ...this.foam]) { this.r.setRenderTarget(t); this.r.setClearColor(0, 0); this.r.clear(); } this.r.setRenderTarget(null); this.count = 0; this.back = 0; this.dx = this.dz = this.bx = this.bz = undefined; }
+  wipe() { this.half = null; for (const t of [this.a, this.b, this.out, ...this.foam]) { this.r.setRenderTarget(t); this.r.setClearColor(0, 0); this.r.clear(); } this.r.setRenderTarget(null); this.count = 0; this.back = 0; this.dx = this.dz = this.bx = this.bz = undefined; }
   /** add foam at a spot: radius in metres, then fresh white water, lingering lace, bubbles underneath */
   splat(x, z, radius, fresh, lace, bubbles) { if (this.count >= this.max) return; const a = this.points.geometry.attributes; a.position.setXYZ(this.count, x, z, radius); a.aC.setXYZ(this.count++, fresh, lace, bubbles); }
   update(dt, time, b) {                                                // b = boat.wakeInfo
     if (Math.hypot(b.x - (this.lx ?? b.x), b.z - (this.lz ?? b.z)) > 20 + dt * 250) this.wipe(); this.lx = b.x; this.lz = b.z;      // farther than it can drive in one step: it was moved
-    if (this.wide) { this.wait += dt; if (this.odd = !this.odd) return; dt = Math.min(this.wait, .1); this.wait = 0; }      // big waves move slowly: every other picture is enough
+    if (this.wide) { this.wait += dt; if (this.odd = !this.odd) { this.finish(b); return; } dt = Math.min(this.wait, .1); this.wait = 0; }      // big waves move slowly: every other picture is enough. Half the work is done in each picture, so they all take equally long
     // at speed the square slides back, so more of it lies behind the boat, where the trail is. What leaves it is wiped out fast enough that it cannot come back in on the other side
     const r = this.r, s = this.sh, c = s.uC.value, ox = c.x, oz = c.y, v = Math.hypot(b.x - (this.bx ?? b.x), b.z - (this.bz ?? b.z)) / Math.max(dt, .001); this.bx = b.x; this.bz = b.z; const slow = 1 - Math.exp(-dt * 1.2); this.back = (this.back || 0) + (Math.min(v / 14, 1) * this.L * .22 - (this.back || 0)) * slow; this.dx = (this.dx ?? b.fx) + (b.fx - (this.dx ?? b.fx)) * slow; this.dz = (this.dz ?? b.fz) + (b.fz - (this.dz ?? b.fz)) * slow;
     c.set(b.x - this.dx * this.back, b.z - this.dz * this.back); const go = Math.hypot(c.x - ox, c.y - oz) / Math.max(dt, .001); s.uGone.value = Math.min(6 + go * 200 / this.L, 400); s.uB.value.set(b.x, b.z); s.uF.value.set(b.fx, b.fz); s.uDt.value = dt; s.uTime.value = time % 100;
     let u = this.src.uniforms; u.tS.value = this.a.texture; u.uP.value = b.pressure; u.uAft.value = b.aft; u.uFore.value = b.fore; u.uWash.value = this.wide ? 0 : b.churn; pass(r, this.src, this.b);
     let x = this.fft.run(r, this.b, this.a, -1), y = x === this.a ? this.b : this.a;
     this.evo.uniforms.tS.value = x.texture; pass(r, this.evo, y);
-    const res = this.fft.run(r, y, x, 1); this.b = res === y ? x : y; this.a = res;
+    this.half = [x, y]; if (!this.wide) this.finish(b);
+  }
+  /** second half: back from waves to heights, then the foam */
+  finish(b) {
+    if (!this.half) return; const r = this.r, [x, y] = this.half; this.half = null; let u; const res = this.fft.run(r, y, x, 1); this.b = res === y ? x : y; this.a = res;
     this.asm.uniforms.tS.value = this.a.texture; pass(r, this.asm, this.out);
     u = this.fm.uniforms; u.tF.value = this.foam[this.fi].texture; u.tD.value = this.out.textures[0]; u.tJ.value = this.out.textures[1];
     u.uH.value.set(b.entry, b.hullFoam, b.propFoam, b.steer); u.uWake.value.set(b.fall, b.jet || 0); this.fi ^= 1; const f = this.foam[this.fi]; pass(r, this.fm, f);

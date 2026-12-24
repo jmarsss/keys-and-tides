@@ -2,6 +2,9 @@
 // Every change to the game gets listed here, small ones too: add a new version on top for each update. American dates.
 // list: plain lines, or groups written as ['Heading', 'line', 'line'].
 export const CHANGES = [
+  { v: '2.7', title: 'Smooth on the Mac', when: 'Dec 24, 2026', on: 'Mac', list: [
+    ['Speed', 'The Windows version now runs at about 60 frames a second on a MacBook Air at full sharpness', 'The sea floor under the water is much quicker to draw', 'The underwater view is much quicker to draw', 'Only the ground in view is drawn', 'Island plants are only sorted again when the camera moves', 'Propeller bubbles are only worked out when the camera can go under water', 'Work for the long boat trail is spread evenly, for fewer stutters', 'Less work for the waves under the boat and for the spray'],
+    ['Looks', 'Slightly softer sand at low angles']] },
   { v: '2.6', title: 'Barreling waves and moving parts', when: 'Dec 24, 2026', on: 'Windows', list: [
     ['Waves', 'Big waves on the beach now barrel: the top is thrown forward over a hollow and crashes, in Rough and Stormy', 'They peel along the beach, so an open tube runs next to white water', 'After the crash the crest stands up again and foam tumbles down its front', 'Light splashes, drops and mist where the wave lands', 'Light shines through the thin lip', 'More water stays between storm waves, so less bare sand shows'],
     ['Boat trail', 'The trail and its waves now reach up to about 230 meters behind the boat (it was about 35)', 'Foam in the trail lasts longer', 'Fixed old trails showing up in the wrong place when the boat is moved to a new spot'],

@@ -37,7 +37,7 @@ const picture = async b => { const u = URL.createObjectURL(b); try { return awai
 async function layers(...blobs) {
   const ims = await Promise.all(blobs.map(b => createImageBitmap(b, { colorSpaceConversion: 'none' }))), w = ims[0].width, n = ims.reduce((a, i) => a + i.height / w, 0), c = Object.assign(document.createElement('canvas'), { width: w, height: w * n }).getContext('2d', { willReadFrequently: true });
   let y = 0; for (const i of ims) { c.drawImage(i, 0, y); y += i.height; i.close(); }
-  const t = new THREE.DataArrayTexture(new Uint8Array(c.getImageData(0, 0, w, w * n).data.buffer), w, w, n); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.magFilter = THREE.LinearFilter; t.minFilter = THREE.LinearMipmapLinearFilter; t.generateMipmaps = true; t.anisotropy = 8; t.needsUpdate = true; return t;
+  const t = new THREE.DataArrayTexture(new Uint8Array(c.getImageData(0, 0, w, w * n).data.buffer), w, w, n); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.magFilter = THREE.LinearFilter; t.minFilter = THREE.LinearMipmapLinearFilter; t.generateMipmaps = true; t.anisotropy = 4; t.needsUpdate = true; return t;
 }
 await step_(.04);
 const renderer = new THREE.WebGLRenderer({ antialias: false, powerPreference: 'high-performance' });
@@ -113,7 +113,7 @@ function boatPasses() {
   const y = ocean.sample(boat.pos.x, boat.pos.z, 0, [0, 0])[0], up = new THREE.Vector3(0, 1, 0).applyQuaternion(camera.quaternion), look = new THREE.Vector3(0, 0, -1).applyQuaternion(camera.quaternion);
   mir.position.set(camera.position.x, 2 * y - camera.position.y, camera.position.z); mir.up.set(up.x, -up.y, up.z); look.y *= -1; mir.lookAt(look.add(mir.position)); mir.updateMatrixWorld(); mir.projectionMatrix.copy(camera.projectionMatrix); mir.projectionMatrix.elements[8] *= -1; mir.projectionMatrixInverse.copy(mir.projectionMatrix).invert();   // the mirrored picture is flipped left to right, so the menu's sideways shift flips too
   water.uniforms.uReflM.value.copy(bias).multiply(mir.projectionMatrix).multiply(mir.matrixWorldInverse);
-  clip.set(new THREE.Vector3(0, 1, 0), -(y - .03)); renderer.clippingPlanes = [clip]; shore.clip.value = y - .03; renderer.setRenderTarget(reflRT); renderer.clear(); renderer.render(scene, mir); shore.clip.value = -99; renderer.clippingPlanes = []; renderer.setRenderTarget(null); boat.detail(0); shore.cull(camera);
+  clip.set(new THREE.Vector3(0, 1, 0), -(y - .03)); renderer.clippingPlanes = [clip]; shore.clip.value = y - .03; shore.above(y - .03); renderer.setRenderTarget(reflRT); renderer.clear(); renderer.render(scene, mir); shore.above(-99); shore.clip.value = -99; renderer.clippingPlanes = []; renderer.setRenderTarget(null); boat.detail(0); shore.cull(camera);
   vis.forEach(o => o.visible = true);
 }
 
@@ -230,7 +230,7 @@ let auto = null;                                                        // used 
 function tick(dt) {
   const k = (...c) => c.some(x => keys.has(x)) ? 1 : 0;
   boat.input.throttle = auto ? auto.throttle : inMenu ? clamp((16.5 - boat.vel.length()) / 2, .15, 1) : free.on ? 0 : k('KeyW', 'ArrowUp') - k('KeyS', 'ArrowDown', 'Space'); boat.input.steer = auto ? auto.steer : inMenu ? autopilot() : free.on ? 0 : k('KeyA', 'ArrowLeft') - k('KeyD', 'ArrowRight');
-  ocean.update(dt); boat.update(dt); breakers.update(dt, camera.position); spray.update(dt); bubbles.update(dt, boat); fish.update(dt, boat); wake.update(dt, ocean.time, boat.wakeInfo); trail.update(dt, ocean.time, boat.wakeInfo);
+  ocean.update(dt); boat.update(dt); breakers.update(dt, camera.position); spray.update(dt); bubbles.update(dt, boat, dive || free.on || wet); fish.update(dt, boat); wake.update(dt, ocean.time, boat.wakeInfo); trail.update(dt, ocean.time, boat.wakeInfo);
 }
 const veilC = new THREE.Color();
 function underLight() {                                                  // the colour everything fades to down there; same sums as veil() in water.js
@@ -265,4 +265,4 @@ function frame(now) {
 }
 toMenu(true); menuMix = 1; await step_(.85); for (let i = 0; i < 150; i++) { tick(1 / 60); if (i % 30 === 29) await step_(.85 + .11 * (i + 1) / 150); }                                 // the boat is already up to speed when the picture appears
 draw(1 / 60); await step_(1); $('#load').remove(); requestAnimationFrame(frame);
-window.game = { breakers, dash, setDash, engine, toMenu, menu: () => [inMenu, menuMix], free, setFree, setDive, isWet: () => wet, sharpness, setStep, pace, STEPS, shore, composer, bloom, reflRT, refrRT, scene, setWater, setPower, setTime, setBloom, sky,  stats: () => ({ ms: pace.ms, ratio }),  boat, ocean, wake, water, camera, orbit, renderer, spray, bubbles, fish, spawnFish, setMarks, setSea, run(sec, input, dt = 1 / 60) { auto = input || null; for (let t = 0; t < sec; t += dt) { tick(dt); updateCamera(dt); } draw(dt); auto = null; } };
+window.game = { breakers, dash, setDash, engine, toMenu, menu: () => [inMenu, menuMix], free, setFree, setDive, isWet: () => wet, sharpness, setStep, pace, STEPS, shore, composer, bloom, reflRT, refrRT, scene, setWater, setPower, setTime, setBloom, sky,  stats: () => ({ ms: pace.ms, ratio }),  boat, ocean, wake, trail, water, camera, orbit, renderer, spray, bubbles, fish, spawnFish, setMarks, setSea, run(sec, input, dt = 1 / 60) { auto = input || null; for (let t = 0; t < sec; t += dt) { tick(dt); updateCamera(dt); } draw(dt); auto = null; } };
