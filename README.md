@@ -13,7 +13,8 @@ Main menu: `src/menu.js` draws the cartoon logo and the weathered wood signs; `s
 | `src/ocean.js` | Wind waves (FFT). Edit `SEA_STATES` to change wind speed (m/s) and fetch (m of open water) |
 | `src/wake.js` | The boat's own waves and foam. Foam fade times are the `exp(-uDt/...)` lines |
 | `src/boat.js` | Hull forces, engine, steering. Impact splash is `slam` (`SLAM` = slowest hit that splashes). Mass, balance point and thrust are near the top and in `step`. `tune` = how gently the wheel eases back at speed (`slow`, `soft`), how hard the hull grips sideways (`grip`) and resists spinning (`damp`) |
-| `src/engine.js`, `src/engine-worklet.js` | Engine sound, made live from the revs, load and propeller depth (nothing recorded): firing cylinders, exhaust pipe, bubbles, intake air, cowl and gears. `engine.js` handles distance, direction and under water. The revs and dial readings come from `engine` in `boat.js` |
+| `src/engine.js` | Engine sound: real outboard recordings blended by revs, load and propeller depth, then placed by distance, direction and under water. The revs and dial readings come from `engine` in `boat.js` |
+| `tools/make_engine_loops.py` | Cuts the recordings in `assets/sounds/source` into seamless loops at a known engine speed. All are Creative Commons 0 from freesound.org: 334173 (abricenop), 454201 and 637744 (kyles) |
 | `src/water.js` | How the water looks: colour, sandy bottom, seagrass, foam. Edit `WATERS` for new places |
 | `src/shore.js` | The islands: height map (`KEY`, `ISLETS`: x, z, radius, kind 0 mangrove / 1 sand cay / 2 half and half, stretch, turn), beach, planting, dock, thatched hut, shadows, and the waves that break on the beach (`SURF_H`, `PER`). `depthAt` = how deep the water is: flats, sandbars, channels, reef line, drop-off |
 | `src/bubbles.js` | Propeller bubbles under water: blade-tip spirals, exhaust, milky jet. Amounts are the `n(...)` lines in `emit` |
