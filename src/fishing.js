@@ -6,7 +6,7 @@ const turnTo = a => Math.atan2(Math.sin(a), Math.cos(a)), RINGS = 26, SIDES = 7,
 const LOOK = [[.23, .11, .05], [.035, .05, .06], [.02, .02, .024], [.012, .05, .09]];                // rod colours, from the rusty one up
 
 /** the rod: a thin tube bent by whatever pulls on the tip. Lives in the boat's own directions */
-class Rod {
+export class Rod {
   constructor(parent) {
     this.group = new THREE.Group(); parent.add(this.group); const n = (RINGS + 1) * SIDES, idx = []; this.pos = new Float32Array(n * 3); this.nor = new Float32Array(n * 3); this.col = new Float32Array(n * 3);
     for (let i = 0; i < RINGS; i++) for (let k = 0; k < SIDES; k++) { const a = i * SIDES + k, b = i * SIDES + (k + 1) % SIDES; idx.push(a, a + SIDES, b, b, a + SIDES, b + SIDES); }

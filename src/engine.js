@@ -31,6 +31,7 @@ export class EngineSound {
   }
   /** the real start of a Mercury outboard: the starter turns it over for about half a second, it fires, and the running sound takes over */
   ignite(rate = 1) { this.lit = this.ctx ? this.ctx.currentTime : -99; if (!this.ready || !this.startBuf) return; const s = new AudioBufferSourceNode(this.ctx, { buffer: this.startBuf, playbackRate: rate }); s.connect(new GainNode(this.ctx, { gain: .8 })).connect(this.far); s.start(); }
+  hush() { if (this.ready) this.gain.gain.setTargetAtTime(0, this.ctx.currentTime, .1); }
   /** louder and clearer up close, softer and duller far away, muffled when the camera is under water */
   update(boat, cam, wet, menu) {
     if (!this.ready) return; const t = this.ctx.currentTime, set = (p, v, k = .06) => p.setTargetAtTime(v, t, k), m = boat.motor.matrixWorld.elements, c = cam.position, dx = m[12] - c.x, dy = m[13] - c.y, dz = m[14] - c.z, d = Math.hypot(dx, dy, dz), e = cam.matrixWorld.elements;

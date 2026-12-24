@@ -74,9 +74,12 @@ export const LAND = `
     float ph = phase(p,0.,t)-.5, i0 = floor(ph), r = ph-i0, q = pow(r,.75), wet = 1.-smoothstep(-.02,.03,y);
     for (int n=0;n<17;n++) { float top = topOf(p,1.-mg,i0-float(n)); if (n == 0 && q < .5) top *= 4.*q*(1.-q); wet = max(wet, (1.-smoothstep(top-.004,top+.022,y))*(1.-smoothstep(6.,78.,(float(n)+r)*${PER.toFixed(1)}))); if (wet > .9) break; }
     return wet; }
-  float landShade(vec3 p){ vec4 q = uShadeM*vec4(p,1.); if (q.x<0.||q.x>1.||q.y<0.||q.y>1.) return 1.; vec2 t = q.xy*vec2(2048.,4096.)-.5, f = fract(t); t = (floor(t)+.5)/vec2(2048.,4096.); const vec2 e = vec2(1./2048.,1./4096.);
+  uniform vec4 uMan; uniform vec3 uManS;                                 // someone on foot: where the feet are (w: 1 when there), and the direction to the sun
+  float manShade(vec3 p){ if (uMan.w < .5) return 1.; vec2 h = uMan.xz-p.xz; if (dot(h,h) > 160.) return 1.; float l = max(length(uManS.xz),.02); vec2 s = uManS.xz/l; float t = dot(h,s), y = p.y+t/l*uManS.y-uMan.y, e = .05+.05*max(t,0.); if (t < -.12) return 1.;
+    float d = abs(h.x*s.y-h.y*s.x), w = y < .8 ? .15 : y < 1.45 ? .20 : .10; return 1.-(1.-smoothstep(w-e*.6,w+e,d))*(1.-smoothstep(1.70,1.80,y))*smoothstep(-.12,.02,y)*.92; }
+  float landShade(vec3 p){ float man = manShade(p); vec4 q = uShadeM*vec4(p,1.); if (q.x<0.||q.x>1.||q.y<0.||q.y>1.) return man; vec2 t = q.xy*vec2(2048.,4096.)-.5, f = fract(t); t = (floor(t)+.5)/vec2(2048.,4096.); const vec2 e = vec2(1./2048.,1./4096.);
     #define SH(a,b) step(q.z,textureLod(tShade,t+e*vec2(a,b),0.).r)
-    return mix(mix(SH(0,0),SH(1,0),f.x),mix(SH(0,1),SH(1,1),f.x),f.y); }`;
+    return man*mix(mix(SH(0,0),SH(1,0),f.x),mix(SH(0,1),SH(1,1),f.x),f.y); }`;
 // Sand. The layered picture is made by tools/make_sand.py: 0 grains, 1 trampled dry beach, 2 ripples, 3 seaweed and shells. Slopes come back as metres per metre.
 export const SAND = `
   uniform highp sampler2DArray tSand; const vec3 S_DRY = vec3(.430,.365,.275), S_WET = vec3(.158,.122,.082);
@@ -107,7 +110,7 @@ export class Shore {
     this.r = renderer; this.group = new THREE.Group(); const D = this.data = data;
     const t = new THREE.DataTexture(D, N, N + DN, THREE.RGBAFormat, THREE.FloatType); t.minFilter = t.magFilter = THREE.LinearFilter; t.needsUpdate = true;
     const rt = this.rt = new THREE.WebGLRenderTarget(2048, 4096, { depthTexture: new THREE.DepthTexture(2048, 4096, THREE.UnsignedIntType) });
-    const w = water.uniforms, U = this.uniforms = { uSurf: { value: SURF_H[2] }, uRain: { value: 0 }, uSea: { value: new THREE.Vector3(1, .3, 0) }, tLand: { value: t }, uLand: { value: new THREE.Vector3(CX, CZ, SIZE) }, tShade: { value: rt.depthTexture }, uShadeM: { value: new THREE.Matrix4() } };
+    const w = water.uniforms, U = this.uniforms = { uSurf: { value: SURF_H[2] }, uRain: { value: 0 }, uSea: { value: new THREE.Vector3(1, .3, 0) }, tLand: { value: t }, uLand: { value: new THREE.Vector3(CX, CZ, SIZE) }, tShade: { value: rt.depthTexture }, uShadeM: { value: new THREE.Matrix4() }, uMan: { value: new THREE.Vector4() }, uManS: { value: SUN } };
     const lit = { ...U, tBed: w.tBed, tSand: w.tSand, uSun: w.uSun, uSunC: w.uSunC, uAmb: w.uAmb, tSky: w.tSky, uTime: w.uTime, uAbs: w.uAbs, uSca: w.uSca, tLeaf: { value: leafT }, tLeafN: { value: leafN }, uUnder: this.under = { value: 0 }, uClip: this.clip = { value: -99 } };
     const HEAD = `uniform vec3 uSun, uSunC, uAmb, uAbs, uSca; uniform float uUnder; uniform samplerCube tSky; uniform sampler2D tBed; uniform float uTime, uClip; varying vec3 vW, vN; ${LAND} ${SAND}
       vec3 haze(vec3 c){ ${MURK} vec3 V = vW-cameraPosition; float d = length(V); return mix(c, textureLod(tSky, normalize(vec3(V.x,.02*d,V.z)), 3.).rgb, 1.-exp(-pow(d/5200.*(1.+9.*uRain),1.2))); }`;

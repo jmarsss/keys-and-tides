@@ -100,10 +100,10 @@ export class Boat {
     }
     C.forEach((n, i) => this.bend.uCord.value[i].copy(n.p).sub(n.r));
   }
-  /** how finely the boat and the people on it are drawn: 0 everything, 1 for its shadow and a camera some metres away, 2 for its mirror image and the view through the water */
-  fine(k) {
+  /** how finely the boat and the people on it are drawn: 0 everything, 1 for its shadow and a camera some metres away, 2 for its mirror image and the view through the water. c: the same for the player, who may be on foot */
+  fine(k, c = k) {
     if (!this.model.lod) { const L = this.model.lod = []; this.model.traverse(o => { if (o.isMesh && o !== this.mask) L.push([o, o.geometry, lighter(o, .006, 10), lighter(o, .022, 3, true)]); }); if (this.crew && !this.crew.lod) { const C = this.crew.lod = []; this.crew.traverse(o => { if (o.isMesh) C.push([o, o.geometry, lighter(o, .006, 10), lighter(o, .022, 3, true)]); }); } }
-    if (this.isFine === k && this.fineOf === this.model) return; this.isFine = k; this.fineOf = this.model; for (const l of this.model.lod) l[0].geometry = l[k + 1]; if (this.crew) for (const l of this.crew.lod) l[0].geometry = l[k + 1];
+    if (this.isFine === k && this.fineOf === this.model && this.fineCrew === c) return; this.isFine = k; this.fineCrew = c; this.fineOf = this.model; for (const l of this.model.lod) l[0].geometry = l[k + 1]; if (this.crew) for (const l of this.crew.lod) l[0].geometry = l[c + 1];
   }
   /** leave out what nobody can see: tiny parts in the mirror image (1), the whole cockpit in the view from below (2). 0 = everything */
   detail(k) { if (this.crew) this.crew.visible = k < 2; for (const o of this.crewSmall) o.visible = !k; for (const o of this.small) o.visible = !k; for (const o of this.inside) o.visible = k < 2; }

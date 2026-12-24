@@ -1,6 +1,6 @@
 # Keys & Tides: what's left to do
 
-Everything planned or talked about that is not in the game yet. Last updated Dec 24, 2026 (version 3.1).
+Everything planned or talked about that is not in the game yet. Last updated Dec 24, 2026 (version 3.3).
 Finished work is in the change log (`src/changelog.js`). The idea for the fishing game itself is in `GAME_IDEA.md`.
 
 ## Not finished yet
@@ -9,8 +9,24 @@ Finished work is in the change log (`src/changelog.js`). The idea for the fishin
   - Why: the MacBook Air has no fan, and its graphics chip gets about half as fast after some seconds of heavy work. New things have to be cheap enough for a warm chip, not a cool one.
   - Other apps count too. With the Claude window or an iPhone simulator busy on screen, the game got only 17% of the graphics chip and dropped to 12 FPS.
   - Next step: fewer triangles for the islands and the boat, and simpler paint on the boat.
-- [ ] **Real recordings for everything besides the engine.** Rain, wind, beach waves, water against the boat, reel, cast and splashes have no sound yet. Free recordings are picked out; John has to say yes to downloading them.
+- [ ] **Real recordings for everything besides the engine.** Rain, wind, beach waves, water against the boat, reel, cast and splashes have no sound yet. Nine free recordings are picked out and John said yes. Next step: he signs in at freesound.org in Chrome on the Windows PC, then they can be downloaded.
 - [ ] The Unreal version, with Unreal lighting (parked in `FishingGame/`)
+
+## Later, not now
+
+- [ ] A better player: either realistic, or clearly cartoonish while everything else stays realistic. It does not have to be GTA level
+- [ ] Pulling the string to start the skiff's motor, with a nice animation
+- [ ] Nicer animations for the player in general
+
+## Done in 3.3
+
+- [x] Windows 3.2 (walking and the 3D shop) brought to the Mac, together with the speed work from 3.1
+
+## Done in 3.2
+
+- [x] Getting out of the boat and walking around
+- [x] A 3D shop you go into, with zoomed-in previews and your own fish
+- [x] Switching boats in Settings for Free Ride
 
 ## Done in 3.1
 
