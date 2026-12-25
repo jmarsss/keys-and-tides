@@ -1,14 +1,10 @@
 # Keys & Tides: what's left to do
 
-Everything planned or talked about that is not in the game yet. Last updated Dec 24, 2026 (version 3.3).
+Everything planned or talked about that is not in the game yet. Last updated Dec 24, 2026 (version 3.4).
 Finished work is in the change log (`src/changelog.js`). The idea for the fishing game itself is in `GAME_IDEA.md`.
 
 ## Not finished yet
 
-- [ ] **Full sharpness at 60 FPS on the Mac, all the time.** Since 3.1 the Mac runs at 56 to 60 FPS at full throttle (3.0: 31 to 47), but after half a minute or so it lowers the sharpness to get there.
-  - Why: the MacBook Air has no fan, and its graphics chip gets about half as fast after some seconds of heavy work. New things have to be cheap enough for a warm chip, not a cool one.
-  - Other apps count too. With the Claude window or an iPhone simulator busy on screen, the game got only 17% of the graphics chip and dropped to 12 FPS.
-  - Next step: fewer triangles for the islands and the boat, and simpler paint on the boat.
 - [ ] **Real recordings for everything besides the engine.** Rain, wind, beach waves, water against the boat, reel, cast and splashes have no sound yet. Nine free recordings are picked out and John said yes. Next step: he signs in at freesound.org in Chrome on the Windows PC, then they can be downloaded.
 - [ ] The Unreal version, with Unreal lighting (parked in `FishingGame/`)
 
@@ -17,6 +13,17 @@ Finished work is in the change log (`src/changelog.js`). The idea for the fishin
 - [ ] A better player: either realistic, or clearly cartoonish while everything else stays realistic. It does not have to be GTA level
 - [ ] Pulling the string to start the skiff's motor, with a nice animation
 - [ ] Nicer animations for the player in general
+
+## Good to know about speed on the Mac
+
+- The MacBook Air has no fan, and its graphics chip gets about half as fast after some seconds of heavy work. New things have to be cheap enough for a warm chip.
+- The processor matters just as much: before 3.4 it needed about 17 milliseconds per picture, and 60 FPS allows 16.7. Lowering the sharpness does not help with that.
+- Other apps count too. With the Claude window or an iPhone simulator busy on screen, the game once got only 17% of the graphics chip.
+- If it ever gets too slow again: fewer triangles and simpler paint for the boat come next.
+
+## Done in 3.4
+
+- [x] Full sharpness at 60 FPS on the Mac
 
 ## Done in 3.3
 

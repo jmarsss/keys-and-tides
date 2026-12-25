@@ -86,11 +86,12 @@ class CpuField {
   /** adds [h, Dx, Dz, dh/dt] at undisplaced x,z using Catmull-Rom interpolation. late = seconds since this field was worked out */
   add(x, z, out, late) {
     const { M, d, L } = this, mk = M - 1, fx = x / L * M, fz = z / L * M, ix = Math.floor(fx), iz = Math.floor(fz), tx = fx - ix, tz = fz - iz;
-    const wx = cr(tx, W1), wz = cr(tz, W2);
-    for (let j = 0; j < 4; j++) for (let i = 0; i < 4; i++) {
-      const o = 4 * (((iz + j - 1) & mk) * M + ((ix + i - 1) & mk)), w = wx[i] * wz[j];
-      out[0] += (d[o] + d[o + 3] * late) * w; out[1] += d[o + 1] * w; out[2] += d[o + 2] * w; out[3] += d[o + 3] * w;
+    const wx = cr(tx, W1), wz = cr(tz, W2), A = 4 * ((ix - 1) & mk), B = 4 * (ix & mk), C = 4 * ((ix + 1) & mk), D = 4 * ((ix + 2) & mk), a = wx[0], b = wx[1], c = wx[2], e = wx[3]; let h = 0, X = 0, Z = 0, v = 0;      // written out in full: this runs thousands of times per picture
+    for (let j = 0; j < 4; j++) {
+      const r = 4 * M * ((iz + j - 1) & mk), p = r + A, q = r + B, s = r + C, u = r + D, w = wz[j];
+      h += (d[p] * a + d[q] * b + d[s] * c + d[u] * e) * w; X += (d[p + 1] * a + d[q + 1] * b + d[s + 1] * c + d[u + 1] * e) * w; Z += (d[p + 2] * a + d[q + 2] * b + d[s + 2] * c + d[u + 2] * e) * w; v += (d[p + 3] * a + d[q + 3] * b + d[s + 3] * c + d[u + 3] * e) * w;
     }
+    out[0] += h + v * late; out[1] += X; out[2] += Z; out[3] += v;
   }
 }
 const W1 = new Float64Array(4), W2 = new Float64Array(4), TMP = new Float64Array(4);
@@ -175,13 +176,14 @@ export class Ocean {
       this.uniforms.tSlope.value[i] = c.out[c.cur].textures[1];
     });
   }
-  /** water height and vertical speed at a world position. out = [height, dh/dt]. ahead = seconds after the last update */
-  sample(x, z, ahead, out, iter = 2) {
+  /** water height and vertical speed at a world position. out = [height, dh/dt]. ahead = seconds after the last update. level = only the height is wanted */
+  sample(x, z, ahead, out, iter = 2, level) {
     let qx = x, qz = z; const t = TMP, f0 = this.casc[0].field, f1 = this.casc[1].field;
     for (let i = 0; ; i++) {
       t[0] = t[1] = t[2] = t[3] = 0; f0.add(qx, qz, t, this.time - f0.when); f1.add(qx, qz, t, this.time - f1.when); t[1] *= this.chop; t[2] *= this.chop;
       if (i === iter) break; qx = x - t[1]; qz = z - t[2];               // undo the horizontal (choppy) displacement
     }
-    const m = this.damp ? this.damp(x, z) : 1; out[0] = (t[0] + t[3] * ahead) * m; out[1] = t[3] * m; if (this.surf) { const T = this.time + ahead, y = this.surf(x, z, T); if (y) { out[0] += y; out[1] += (this.surf(x, z, T + .02) - y) / .02; } } return out;
+    const S = this.land; if (!S) { out[0] = t[0] + t[3] * ahead; out[1] = t[3]; return out; }
+    const a = S.spot(x, z), m = S.damp(x, z, a); out[0] = (t[0] + t[3] * ahead) * m; out[1] = t[3] * m; const T = this.time + ahead, y = S.surf(x, z, T, a); if (y) { out[0] += y; if (!level) out[1] += (S.surf(x, z, T + .02, a) - y) / .02; } return out;
   }
 }

@@ -58,7 +58,7 @@ try {                                                                      // si
 } catch (e) { $('#load').textContent = 'The game could not load all of its files. Check that it is still running, then reload the page.'; throw e; }
 ocean.update(0); await step_(.36);
 const chart = await Shore.chart(p => step_(.36 + .36 * p)), spots = await (await fetch('assets/plant-spots.json')).json(); await step_(.72);
-const shore = new Shore(renderer, sky, water, land, leaves, chart, spots); scene.add(shore.group); ocean.damp = (x, z) => shore.damp(x, z); ocean.surf = (x, z, t) => shore.surf(x, z, t);
+const shore = new Shore(renderer, sky, water, land, leaves, chart, spots); scene.add(shore.group); ocean.land = shore;
 for (const l of water.levels) Object.assign(l.material.uniforms, shore.uniforms);
 await step_(.78); scene.fog = new THREE.FogExp2(0, 0);                                      // only thickens under water
 const boat = new Boat(gltf, skiff, ocean, spray, wake), angler = new Angler(person, boat); scene.add(boat.group); boat.shore = shore; boat.pos.set(8, 0, 62); boat.reset(); const fish = await Shoals.load(snapper, ocean, water, shore); scene.add(fish.group); await step_(.82);

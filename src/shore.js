@@ -1,7 +1,7 @@
 // Florida Keys shoreline: one long key with a beach, palms and a dock, plus mangrove islands and little sand cays.
 // A single height map describes the land. The water shader (depth, colour, shallows), the beach mesh, the plants and the boat's keel all read it.
 import * as THREE from 'three';
-import { SUN } from './sky.js';
+import { SUN } from './sky.js'; import { sparse } from './lighter.js';
 const MURK = `if (uUnder > .5) { vec3 I = normalize(vW-cameraPosition), e = uAbs+uSca, irr = uAmb*.95+uSunC*.40*max(uSun.y,0.), v = uSca/e*irr*.62*(.85+.55*I.y+.5*pow(max(dot(I,uSun),0.),6.))*exp(min(cameraPosition.y,0.)*.05); return mix(v, c*exp(uAbs*1.2*min(vW.y,0.)), exp(-e*length(vW-cameraPosition))); }`;   // same as VEIL in water.js
 const N = 1024, SIZE = 1024, CX = 64, CZ = -110, ss = THREE.MathUtils.smoothstep, clamp = THREE.MathUtils.clamp, mix = THREE.MathUtils.lerp;
 export const KEY = [[150, 240, 46], [118, 110, 50], [114, -10, 48], [126, -130, 50], [178, -235, 45], [262, -315, 36]];          // x, z, half width
@@ -160,7 +160,7 @@ export class Shore {
     const CUT = `uniform sampler2D tLeaf; varying vec2 vU; float keep(float a){ float more = vU.y < .25 && vU.x < .75 ? -.075 : vU.y > .75 || vU.x > .5 && vU.y > .5 ? .015 : .10; vec2 q = vU*2048., dx = dFdx(q), dy = dFdy(q); return a*(1.+more*max(.5*log2(max(dot(dx,dx),dot(dy,dy))+1e-6),0.)); }`;
     const FS = `${HEAD} ${CUT} uniform sampler2D tLeafN; varying vec4 vC; varying float vT; vec3 unit(vec3 v){ float l = dot(v,v); return l > 1e-20 ? v*inversesqrt(l) : vec3(0.); }   // normalize() of a zero vector is NaN on Windows, and bloom spreads one NaN over the whole screen
       void main(){ if (vW.y < uClip) discard; bool leaf = vU.x < 2.; vec4 tx = texture2D(tLeaf,vU); vec3 px = dFdx(vW), py = dFdy(vW); vec2 ux = dFdx(vU), uy = dFdy(vU); if (leaf && keep(tx.a) < .5) discard;
-        vec3 V = normalize(cameraPosition-vW), N = normalize(vN), c = vC.rgb; float d = length(cameraPosition-vW), gloss = 0.;
+        vec3 V = normalize(cameraPosition-vW), N = unit(vN), c = vC.rgb; float d = length(cameraPosition-vW), gloss = 0.;
         if (leaf) { c *= tx.rgb*mix(vec3(.76,.84,.84),vec3(1.14,1.08,.96),vT); float k = ux.x*uy.y-uy.x*ux.y; if (d < 90. && abs(k) > 1e-12) { vec3 nm = textureGrad(tLeafN,vU,ux,uy).xyz*2.-1., T = unit((px*uy.y-py*ux.y)*sign(k)), B = unit((px*uy.x-py*ux.x)*sign(k)); N = normalize(N+(T*nm.x+B*nm.y)*.85*(1.-smoothstep(40.,90.,d))); } gloss = .022; }
         else { vec2 u = vU; float near = 1.-smoothstep(10.,45.,d);
           if (u.x < 30.) { float g1 = texture2D(tBed,vec2(u.x*2.3,u.y*.10)).g, g2 = textureGrad(tBed,vec2(u.x*6.1,u.y*.33),ux*vec2(6.1,.33),uy*vec2(6.1,.33)).r, cr = smoothstep(.36,.27,g1*.6+g2*.4); c *= mix(1.,(.62+.80*(g1*.5+g2*.5))*(1.-.5*cr),near); }        // wood grain and cracks
@@ -174,7 +174,7 @@ export class Shore {
     const K = this.kinds = {}; const M = new THREE.Matrix4(), E = new THREE.Euler(), q = new THREE.Quaternion();
     // name, size, distance where each simpler model takes over, distance where it is no longer drawn
     const kind = (n, r, parts, near, end = 1e9, roots) => K[n] = { list: [], r, near, end, parts, roots }, put = (n, x, y, z, yaw, s, tip = 0) => K[n].list.push({ x, y, z, back: n[0] === 'M' ? -o.sd : 0, d: 0, m: M.clone().compose(new THREE.Vector3(x, y, z), q.setFromEuler(E.set(tip, yaw, 0, 'YXZ')), new THREE.Vector3(s, s, s)) });
-    for (const n of ['PalmA', 'PalmB', 'PalmC']) kind(n, 9, [n, n + '_Far'], [85]); for (const n of ['MangroveA', 'MangroveB', 'MangroveC']) kind(n, 7, [n, n + '_Far', n + '_Dist'], [19, 80], 1e9, n + '_Roots');
+    for (const n of ['PalmA', 'PalmB', 'PalmC']) kind(n, 9, [n, n + '_Far'], [85]); for (const n of ['MangroveA', 'MangroveB', 'MangroveC']) kind(n, 7, [n, n + '_Far', n + '_Dist', '~' + n + '_Dist'], [19, 80, 170], 1e9, n + '_Roots');
     kind('Grape', 5, ['Grape', 'Grape_Far'], [34], 420); kind('ScrubA', 3, ['ScrubA', 'ScrubA_Far'], [28], 300); kind('ScrubB', 3, ['ScrubB', 'ScrubB_Far'], [28], 260); kind('Oats', 2, ['Oats', 'Oats_Far'], [45], 330); kind('Grass', 2, ['Grass', 'Grass_Far'], [38], 220);
     kind('Agave', 2, ['Agave'], [], 90); kind('Wrack', 2, ['Wrack'], [], 130); kind('RockA', 2, ['RockA'], [], 220); kind('RockB', 1, ['RockB'], [], 120); kind('Driftwood', 3, ['Driftwood'], [], 220); kind('Pencils', 2, ['Pencils'], [], 40);
     kind('Sabal', 7, ['Sabal', 'Sabal_Far'], [38]); kind('Palmetto', 3, ['Palmetto', 'Palmetto_Far'], [24], 300); kind('Buttonwood', 5, ['Buttonwood', 'Buttonwood_Far'], [34]); kind('Vine', 3, ['Vine'], [], 60);
@@ -191,7 +191,7 @@ export class Shore {
       const r = pick(x, z); let name = n; for (const [p, to] of SWAP[n] || []) if (r < p) { name = to; break; } if (name === 'Buttonwood' && n[0] === 'M' && back < 9) name = n;
       o.sd = -back; put(name, x, y + (name === 'Vine' ? .07 : name === 'Palmetto' || name === 'Buttonwood' ? .20 : 0), z, yaw, name === n ? s : SCALE[name] * (.8 + .4 * r / .45));
     }
-    this.roots = []; const mesh = (n, count, order) => { const m = new THREE.InstancedMesh(geo(n), plant, count); m.frustumCulled = false; m.instanceMatrix.setUsage(THREE.DynamicDrawUsage); m.count = 0; m.renderOrder = order; this.group.add(m); return m; };
+    this.roots = []; const mesh = (n, count, order) => { const m = new THREE.InstancedMesh(n[0] === '~' ? sparse(geo(n.slice(1))) : geo(n), plant, count); m.frustumCulled = false; m.instanceMatrix.setUsage(THREE.DynamicDrawUsage); m.count = 0; m.renderOrder = order; this.group.add(m); return m; };
     for (const n in K) { const k = K[n], c = Math.max(1, k.list.length); k.mesh = k.parts.map((p, i) => mesh(p, c, i - 4)); if (k.roots) { k.root = mesh(k.roots, c, -5); this.roots.push(k.root); } }    // nearest first, so hidden leaves behind them cost nothing
     this.depthMat = new THREE.ShaderMaterial({ side: THREE.DoubleSide, uniforms: { tLeaf: lit.tLeaf }, vertexShader: `varying vec2 vU; void main(){ vU = uv; vec4 w = vec4(position,1.);
 #ifdef USE_INSTANCING
@@ -212,17 +212,22 @@ gl_Position = projectionMatrix*modelViewMatrix*w; }`, fragmentShader: `${CUT} vo
     const u = (x - CX + SIZE / 2) * N / SIZE - .5, v = (z - CZ + SIZE / 2) * N / SIZE - .5, i = Math.floor(u), j = Math.floor(v); if (i < 0 || j < 0 || i >= N - 1 || j >= N - 1) return c ? 0 : -60;
     const D = this.data, a = u - i, b = v - j, k = (j * N + i) * 4 + c; return (D[k] * (1 - a) + D[k + 4] * a) * (1 - b) + (D[k + N * 4] * (1 - a) + D[k + N * 4 + 4] * a) * b;
   }
+  /** all four values of the land map at one spot in one go: height, how much land is near, mangroves, distance to the beach. The list is used again next time */
+  spot(x, z) {
+    const R = this.four ||= new Float64Array(4), u = (x - CX + SIZE / 2) * N / SIZE - .5, v = (z - CZ + SIZE / 2) * N / SIZE - .5, i = Math.floor(u), j = Math.floor(v); if (i < 0 || j < 0 || i >= N - 1 || j >= N - 1) { R[0] = -60; R[1] = R[2] = R[3] = 0; return R; }
+    const D = this.data, a = u - i, b = v - j, k = (j * N + i) * 4, q = k + N * 4, A = 1 - a, B = 1 - b; for (let c = 0; c < 4; c++) R[c] = (D[k + c] * A + D[k + 4 + c] * a) * B + (D[q + c] * A + D[q + 4 + c] * a) * b; return R;
+  }
   /** height of the beach waves, the same sums as surf() in the shader, so the boat rides what you see */
-  surf(x, z, t) {
-    const s = Math.max(-this.sample(x, z, 3), 0), mg = this.sample(x, z, 2), H0 = this.uniforms.uSurf.value; if (!H0 || s > 55 || mg > .98 || this.sample(x, z, 1) <= 0) return 0;
-    const g = this.height(x, z), env = (1 - ss(s, 25, 55)) * (1 - mg), h = Math.max(-g, 0) + .02, ph = (t + 9.96 * Math.atanh(Math.sqrt(1 - Math.exp(-s / 27) + 1e-5))) / PER + .10 * Math.sin(z * .071 + x * .043) + .05 * Math.sin(z * .19 - x * .11), id = Math.floor(ph), f = ph - id - .5;
+  surf(x, z, t, at = this.spot(x, z)) {
+    const s = Math.max(-at[3], 0), mg = at[2], H0 = this.uniforms.uSurf.value; if (!H0 || s > 55 || mg > .98 || at[1] <= 0) return 0;
+    const g = at[0], env = (1 - ss(s, 25, 55)) * (1 - mg), h = Math.max(-g, 0) + .02, ph = (t + 9.96 * Math.atanh(Math.sqrt(1 - Math.exp(-s / 27) + 1e-5))) / PER + .10 * Math.sin(z * .071 + x * .043) + .05 * Math.sin(z * .19 - x * .11), id = Math.floor(ph), f = ph - id - .5;
     const wave = i => (.62 + .26 * Math.sin(i * 2.4) + .16 * Math.sin(i * .39)) * (.80 + .35 * Math.sin(z * .045 + i * 1.9 + x * .03)), gr = (3 / h) ** .25, hs = H0 * env * wave(id) * gr, st = clamp(hs / h / .8, 0, 1), H = Math.min(hs, mix(.62, .82, ss(H0 * env * wave(id), .28, .55)) * h), pr = f < 0 ? Math.exp(-((f / mix(.16, .035, st)) ** 2)) : Math.exp(-((f / mix(.20, .13, st)) ** 1.5)) * (1 - ss(f, .36, .5));
     const q = (f < 0 ? f + 1 : f) ** .75, k = 1 - ss(s, 0, 3.2), gz = Math.max(g, 0), i2 = f < 0 ? id - 1 : id, top = Math.min(H0 * (1 - mg) * wave(i2) * 1.35, .42) * (.90 + .10 * Math.sin(z * 1.1 + x * .5 + i2 * 4.1) + .07 * Math.sin(z * 2.7 - x * 1.3 + i2 * 2.2)), L = top * 4 * q * (1 - q), D = (.36 * top + .012) * mix(.30, 1, 1 - ss(q, .40, .95));
     return mix(H * pr - .22 * Math.min(H0 * env * gr, .62 * h), gz < L ? gz + D * Math.sqrt(clamp((L - gz) / Math.max(top, .01), 0, 1)) : L, k);
   }
   /** how much of the open-water waves is left here, the same sums as landDamp() in the shader */
-  damp(x, z) {
-    const w = this.sample(x, z, 1), y = this.sample(x, z, 0), S = this.uniforms.uSea.value; let a = w <= 0 ? 1 : 1 + (clamp(-y * .6 + .03, 0, 1) - 1) * w; if (S.z < .2) return a;
+  damp(x, z, at = this.spot(x, z)) {
+    const w = at[1], y = at[0], S = this.uniforms.uSea.value; let a = w <= 0 ? 1 : 1 + (clamp(-y * .6 + .03, 0, 1) - 1) * w; if (S.z < .2) return a;
     const D = mix(Math.max(.7, S.x * this.deep(x, z) - S.y), w <= 0 ? 0 : Math.max(-y, 0), w); let b = .42 * D / S.z + .0001; a = Math.max(a, .0001); a *= a; b *= b; return Math.sqrt(a * b / Math.sqrt(a * a + b * b));
   }
   /** eases in how deep the wave troughs reach. bed = the water's own depth settings */
@@ -232,7 +237,7 @@ gl_Position = projectionMatrix*modelViewMatrix*w; }`, fragmentShader: `${CUT} vo
     if (!all) { this.nearby(cam.position); this.fr.setFromProjectionMatrix(this.pm.multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse)); }
     const F = this.fr.planes, seen = (x, z, r) => { for (let i = 0; i < 6; i++) { const n = F[i].normal; if (n.x * x + n.y * 3 + n.z * z + F[i].constant < -r) return false; } return true; };
     const set = (m, i, e) => { const A = m.instanceMatrix.array; for (let k = 0, o = i * 16; k < 16; k++) A[o + k] = e[k]; }, send = (m, n) => { m.count = n; const a = m.instanceMatrix; if (n) { a.clearUpdateRanges(); a.addUpdateRange(0, n * 16); a.needsUpdate = true; } };   // only the plants really drawn are sent to the graphics chip
-    for (const n in this.kinds) { const k = this.kinds[n], m = k.mesh, c = [0, 0, 0], last = m.length - 1, end = k.end * (low ? .5 : 1), f = low ? .4 : 1; let roots = 0;
+    for (const n in this.kinds) { const k = this.kinds[n], m = k.mesh, c = [0, 0, 0, 0], last = m.length - 1, end = k.end * (low ? .5 : 1), f = low ? .4 : 1; let roots = 0;
       for (const p of all ? k.list : k.close) { const d = p.d; let L = all ? Math.min(1, last) : 0; if (!all) { if (d > end) break; if (d > 14 && !seen(p.x, p.z, k.r + 3)) continue; while (L < last && d > k.near[L] * f) L++; }
         const e = p.m.elements; set(m[L], c[L]++, e); if (k.root && (all || d < (p.back > 5 ? 22 : 60))) set(k.root, roots++, e); }
       m.forEach((x, i) => send(x, c[i])); if (k.root) send(k.root, roots); }

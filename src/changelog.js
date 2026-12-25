@@ -2,6 +2,9 @@
 // Every change to the game gets listed here, small ones too: add a new version on top for each update. American dates.
 // list: plain lines, or groups written as ['Heading', 'line', 'line'].
 export const CHANGES = [
+  { v: '3.4', title: 'Sharp and smooth on the Mac', when: 'Dec 24, 2026', on: 'Mac', list: [
+    ['Speed', 'The Mac now holds 60 FPS at full sharpness most of the time. Before, it had to make the picture softer to get there', 'Working out where the water is, for the boat and every drop of spray, takes much less time. The waves and the boat move exactly as before', 'Mangroves more than 170 meters away use about a third of the triangles, with fewer but larger leaves', 'The reflection in the water uses the simpler mangroves from closer by'],
+  ] },
   { v: '3.3', title: 'The shop on the Mac', when: 'Dec 24, 2026', on: 'Mac', list: [
     ['Mac', 'Walking around, the 3D shop and picking a boat from Windows 3.2 now work together with the Mac speed work from 3.1', 'Walking and the inside of the shop run at 60 FPS on the Mac', 'The sea in the shop windows, the boats in the shop and the player on foot always use the full models, not the simpler copies'],
     ['Fixes', 'Your legs no longer disappear under the water when you walk in the shallows'],
