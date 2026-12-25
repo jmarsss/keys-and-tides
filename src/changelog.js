@@ -2,6 +2,12 @@
 // Every change to the game gets listed here, small ones too: add a new version on top for each update. American dates.
 // list: plain lines, or groups written as ['Heading', 'line', 'line'].
 export const CHANGES = [
+  { v: '3.5', title: 'A new dock', when: 'Dec 24, 2026', on: 'Mac', list: [
+    ['Dock', 'The dock is rebuilt from photos of real old docks in Florida', 'It is about half as long: 18 meters instead of 34, and the wide part at the end is a little smaller. The water there is still deep enough for both boats', 'Round pilings with sawn tops stand taller than the walkway, a little crooked, with double beams bolted to them', 'Every board is a bit different: crooked ends, gaps, and now and then a newer, yellower one', 'Raised and rusty nails, bolts, and barnacles at the waterline, drawn only when you are close', 'New bench, fish cleaning table with a knife, lobster traps, lamp post, ladder, ropes, cleats, tires and weigh station'],
+    ['Wood', 'New wood: silver gray with raised grain, long cracks, knots and a green film along the edges. Cut ends show the rings', 'The wood is dark and green where the waves reach it, and gets darker and shiny in the rain'],
+    ['Boat', 'Go Fishing now starts right next to the dock', 'Boats bump against the new dock shape, and the shop marker on the map moved with it'],
+    ['Files', 'The dock has its own Blender file and two build scripts, and is no longer part of the island file'],
+  ] },
   { v: '3.4', title: 'Sharp and smooth on the Mac', when: 'Dec 24, 2026', on: 'Mac', list: [
     ['Speed', 'The Mac now holds 60 FPS at full sharpness most of the time. Before, it had to make the picture softer to get there', 'Working out where the water is, for the boat and every drop of spray, takes much less time. The waves and the boat move exactly as before', 'Mangroves more than 170 meters away use about a third of the triangles, with fewer but larger leaves', 'The reflection in the water uses the simpler mangroves from closer by'],
   ] },

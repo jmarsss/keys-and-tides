@@ -11,7 +11,7 @@ import { Water, WATERS } from './water.js';
 import { Spray } from './spray.js';
 import { Bubbles } from './bubbles.js';
 import { Boat, MODELS } from './boat.js'; import { Angler } from './angler.js'; import { Shoals } from './species.js'; import { Fishing } from './fishing.js'; import { Career } from './career.js'; import { Walker } from './walk.js'; import { Shop } from './shop.js'; import { EngineSound } from './engine.js';
-import { Shore, SURF_H, KEY, ISLETS } from './shore.js'; import { DashCam } from './dashcam.js'; import { Breakers } from './breakers.js'; import { Weather } from './weather.js';
+import { Shore, SURF_H, KEY, ISLETS, DOCK } from './shore.js'; import { DashCam } from './dashcam.js'; import { Breakers } from './breakers.js'; import { Weather } from './weather.js';
 import { createMenu } from './menu.js';
 
 // film curve applied to each colour on its own, blended with one that protects hue: keeps turquoise rich instead of washing it out
@@ -50,15 +50,15 @@ let hours = 14.5; const sky = createSky(renderer, hours), ocean = new Ocean(rend
 scene.add(sky.dome, water.group, spray.mesh, bubbles.mesh);
 const sun = new THREE.DirectionalLight(0xffdcae, 4.6); sun.castShadow = true; sun.shadow.mapSize.set(2048, 2048); sun.shadow.bias = -.0004; sun.shadow.normalBias = .02;
 Object.assign(sun.shadow.camera, { left: -5, right: 5, top: 5, bottom: -5, near: 1, far: 40 }); scene.add(sun, sun.target);
-let gltf, land, snapper, leaves, skiff, person;
+let gltf, land, snapper, leaves, skiff, person, dockG, planks;
 try {                                                                      // sizes in MB, so big files count for more
-  const [a, b, c, d, e, f, h, bd, sk, an] = await download({ 'motorboat.glb': 8.3, 'shoreline.glb': 9.5, 'snapper.glb': 1.7, 'foliage.png': 3.9, 'foliage_n.png': 4.4, 'sand.png': 8, 'foam.png': 2.3, 'seabed.png': 2.8, 'skiff.glb': .8, 'angler.glb': 2.6 }, .05, .28);
-  const model = async f => new GLTFLoader().parseAsync(await f.arrayBuffer(), 'assets/'); let n = 0; const tick1 = p => p.then(v => (loading(.28 + .013 * ++n), v));
-  let sand; snapper = () => model(c); [gltf, land, skiff, person, sand, ...leaves] = await Promise.all([model(a), model(b), model(sk), model(an), layers(f, h, bd), picture(d), picture(e)].map(tick1)); water.uniforms.tSand.value = sand;
+  const [a, b, c, d, e, f, h, bd, sk, an, dg, dw, dn] = await download({ 'motorboat.glb': 8.3, 'shoreline.glb': 9.5, 'snapper.glb': 1.7, 'foliage.png': 3.9, 'foliage_n.png': 4.4, 'sand.png': 8, 'foam.png': 2.3, 'seabed.png': 2.8, 'skiff.glb': .8, 'angler.glb': 2.6, 'dock.glb': 1.7, 'dock_wood.jpg': 1, 'dock_wood_n.jpg': 1.2 }, .05, .28);
+  const model = async f => new GLTFLoader().parseAsync(await f.arrayBuffer(), 'assets/'); let n = 0; const tick1 = p => p.then(v => (loading(.28 + .008 * ++n), v));
+  let sand; snapper = () => model(c); [gltf, land, skiff, person, dockG, sand, ...leaves] = await Promise.all([model(a), model(b), model(sk), model(an), model(dg), layers(f, h, bd), picture(d), picture(e), picture(dw), picture(dn)].map(tick1)); planks = leaves.splice(2); water.uniforms.tSand.value = sand;
 } catch (e) { $('#load').textContent = 'The game could not load all of its files. Check that it is still running, then reload the page.'; throw e; }
 ocean.update(0); await step_(.36);
 const chart = await Shore.chart(p => step_(.36 + .36 * p)), spots = await (await fetch('assets/plant-spots.json')).json(); await step_(.72);
-const shore = new Shore(renderer, sky, water, land, leaves, chart, spots); scene.add(shore.group); ocean.land = shore;
+const shore = new Shore(renderer, sky, water, land, leaves, chart, spots, dockG, planks); scene.add(shore.group); ocean.land = shore;
 for (const l of water.levels) Object.assign(l.material.uniforms, shore.uniforms);
 await step_(.78); scene.fog = new THREE.FogExp2(0, 0);                                      // only thickens under water
 const boat = new Boat(gltf, skiff, ocean, spray, wake), angler = new Angler(person, boat); scene.add(boat.group); boat.shore = shore; boat.pos.set(8, 0, 62); boat.reset(); const fish = await Shoals.load(snapper, ocean, water, shore); scene.add(fish.group); await step_(.82);
@@ -189,7 +189,7 @@ function outside() {
 }
 const shop = new Shop({ renderer, career, boat, angler, shoals: fish, shore, outside, say: t => say(t), closed: () => { world.scene = scene; world.camera = camera; bloom.strength = +bloomIn.value; renderer.toneMappingExposure = sky.exposure; resize(); useBoat(); last = performance.now(); } });
 /** distance from the boat to the dock */
-function toDock() { const D = shore.dock, x = clamp(boat.pos.x, D.x - 29.5, D.x - 4); return Math.hypot(boat.pos.x - x, boat.pos.z - D.z); }
+function toDock() { const D = shore.dock, x = clamp(boat.pos.x, D.x - DOCK.len + 2, D.x - 4); return Math.hypot(boat.pos.x - x, boat.pos.z - D.z); }
 async function visitShop() { if (shop.busy || shop.on || walker.hop) return; if (walker.on && !walker.atShop()) { say('Walk up to the front of the shop'); return; } if (!walker.on && toDock() > 14) { say('Come to the dock to sell fish and shop'); return; } if (Math.abs(boat.speed) > 2.5) { say('Slow down at the dock first'); return; } fishing.toggle(false); setDash(false); keys.clear(); panel.hidden = true; boat.on = boat.crank = false; boat.keyIn = boat.keyTurn = 0; ign = null; await shop.enter(); if (shop.on) engine.hush(); }
 // starting the engine: the key goes in, turns to start, the engine fires and the key springs back. The skiff has a pull cord
 let ign = null; function turnKey() { if (ign || free.on || walker.on) return; if (fishing.active) { say('Put the rod away first (E)'); return; } if (boat.on) { boat.on = false; ign = { t: 0, off: true }; say('Engine off'); } else ign = { t: 0 }; }
@@ -202,7 +202,7 @@ function ignition(dt) {
 function play(freeRide) {
   walker.into(true); helpNow(); setTimeout(() => shop.load().catch(() => {}), 4000);                    // the shop's files come in quietly while you play
   career.free = freeRide; inMenu = false; keys.clear(); panel.hidden = true; mainMenu.show(false); document.activeElement?.blur(); $('#help').classList.remove('dim'); useBoat(); ign = null; boat.on = boat.crank = false; boat.keyIn = boat.keyTurn = 0; career.show(); if (!freeRide && !career.level('finder') && marksIn.checked) setMarks(false);
-  if (!freeRide) { const D = shore.dock; boat.pos.set(D.x - 34, 0, D.z + 7); boat.q.setFromAxisAngle(UP, Math.PI / 2); boat.reset(); focus.copy(boat.pos); heading = Math.PI / 2; menuMix = 0; } say(boat.name === 'skiff' ? 'Press K to pull the cord, or E to fish right here' : 'Press K to put the key in and start the engine');
+  if (!freeRide) { const D = shore.dock; boat.pos.set(D.x - DOCK.len - 1.8, 0, D.z + 4.6); boat.q.setFromAxisAngle(UP, Math.PI / 2); boat.reset(); focus.copy(boat.pos); heading = Math.PI / 2; menuMix = 0; } say(boat.name === 'skiff' ? 'Press K to pull the cord, or E to fish right here' : 'Press K to put the key in and start the engine');
 }
 const marksIn = $('#marksOn'); function setMarks(on) { if (on && !career.free && !career.level('finder')) { marksIn.checked = false; say('You need the fish finder from the shop'); return; } marksIn.checked = on; fish.mark.value = on ? .5 : 0; sharpFish = on; resize(); try { localStorage.setItem('fishMarks', on ? 1 : 0); } catch {} }
 let marksSaved = false; try { marksSaved = localStorage.getItem('fishMarks') === '1'; } catch {} setMarks(marksSaved); marksIn.onchange = () => setMarks(marksIn.checked); marksIn.addEventListener('pointerup', () => setTimeout(() => marksIn.blur()));
@@ -245,7 +245,7 @@ const local = new THREE.Vector3(), turn = new THREE.Quaternion();
 function room(p) {
   if (wet) return .15; const D = shore.dock; let d = Math.min(p.y - shore.height(p.x, p.z), Math.abs(p.y - ocean.sample(p.x, p.z, 0, [0, 0])[0]));
   local.copy(p).sub(boat.group.position).applyQuaternion(turn.copy(boat.q).invert()); d = Math.min(d, Math.hypot(Math.max(Math.abs(local.x) - 1.3, 0), Math.max(local.y - 2.2, -local.y - .8, 0), Math.max(Math.abs(local.z) - 3.9, 0)));
-  if (p.y < 6 && p.x > D.x - 60 && p.x < D.x + 20 && Math.abs(p.z - D.z) < 16) d = Math.min(d, .3);      // dock and hut
+  if (p.y < 6 && p.x > D.x - 40 && p.x < D.x + 20 && Math.abs(p.z - D.z) < 16) d = Math.min(d, .3);      // dock and hut
   if (p.y < 14) for (const n in shore.kinds) { const k = shore.kinds[n], q = k.list[0]; if (q) d = Math.min(d, Math.max(q.d - k.r * .6, .15)); }                       // the lists are kept nearest first
   return Math.max(d, 0);
 }

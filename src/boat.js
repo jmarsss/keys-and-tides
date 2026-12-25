@@ -188,7 +188,7 @@ export class Boat {
       v.crossVectors(w, r).add(vel); const N = Math.max(0, k * pen - k * .09 * v.y), h = Math.hypot(v.x, v.z), mu = (this.throttle < -.1 ? .10 : 1.5) * N / Math.max(h, .25); f.set(-v.x * mu, N, -v.z * mu); F.add(f); Tq.add(Boat.e1.crossVectors(r, f)); };
     for (const r of this.P) hit(r, 0, 26000); hit(p.set(0, -.42 * S, 3.5 * S).sub(COM).applyQuaternion(q), 0, 9000);
     if (this.aground && this.throttle < -.1 && vel.length() < 1.6) { f.set(-this.wakeInfo.fx, 0, -this.wakeInfo.fz).multiplyScalar(-this.throttle * MASS * 2.6); F.add(f); }   // crew pushes off while reversing
-    const D = shore.dock; if (Math.hypot(pos.x - D.x + 17, pos.z - D.z) > 28) return;
+    const D = shore.dock; if (Math.hypot(pos.x - D.x + 9, pos.z - D.z) > 20) return;
     const fx = this.wakeInfo.fx, fz = this.wakeInfo.fz, gx = this.group.position.x + (pos.x - this.lx), gz = this.group.position.z + (pos.z - this.lz);
     for (const [x, z] of shore.dockPts) {
       const dx = x - gx, dz = z - gz; if (dx * dx + dz * dz > 14) continue; const lx = -fz * dx + fx * dz, lz = -(fx * dx + fz * dz) / S; if (lz > 2.85 || lz < -3.3) continue;

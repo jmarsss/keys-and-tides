@@ -92,6 +92,8 @@ export const plunge = { /** the same sums as plunge() in the shader */ js(S, x, 
 
 /** add ?bare to the address to see the islands with nothing but sand and rocks */
 const BARE = new URLSearchParams(location.search).has('bare'), SHOP_TURN = Math.PI / 2;
+/** Sizes of the dock in metres, the same as in tools/make_dock.py: walkway up to t0, then the wider end up to len. Things standing on it: from x, to x, from y, to y (out from the beach, and across) */
+export const DOCK = { len: 18, t0: 14, half: .95, wide: 3.7, y: 1.15, things: [[16.05, 17.5, -3.7, -3.05], [15.62, 15.94, -3.45, -3.1], [14.36, 14.8, 1.3, 3.3], [14.4, 15.3, -2.8, -1.38], [14.28, 14.42, -3.42, -3.28], [17.57, 17.67, 1.35, 1.45], [17.57, 17.67, 2.75, 2.85]] };
 export class Shore {
   /** the map of the islands and the sea floor: height, how near the shore is, mangroves, plants. Slow, so it stops now and then to let the loading bar move */
   static async chart(progress) {
@@ -105,13 +107,14 @@ export class Shore {
     for (let j = 0; j < DN; j++) for (let i = 0; i < DN; i++) D[((N + j) * N + i) * 4] = depthAt(DX + ((i + .5) / DN - .5) * DSIZE, DZ + ((j + .5) / DN - .5) * DSIZE);
     return D;
   }
-  constructor(renderer, sky, water, gltf, [leafT, leafN], data, spots) {
+  constructor(renderer, sky, water, gltf, [leafT, leafN], data, spots, dockG, [woodT, woodN]) {
     leafT.colorSpace = THREE.SRGBColorSpace; for (const t of [leafT, leafN]) { t.flipY = false; t.anisotropy = 4; t.needsUpdate = true; }
+    woodT.colorSpace = THREE.SRGBColorSpace; for (const t of [woodT, woodN]) { t.flipY = false; t.wrapS = THREE.RepeatWrapping; t.anisotropy = 8; t.needsUpdate = true; }
     this.r = renderer; this.group = new THREE.Group(); const D = this.data = data;
     const t = new THREE.DataTexture(D, N, N + DN, THREE.RGBAFormat, THREE.FloatType); t.minFilter = t.magFilter = THREE.LinearFilter; t.needsUpdate = true;
     const rt = this.rt = new THREE.WebGLRenderTarget(2048, 4096, { depthTexture: new THREE.DepthTexture(2048, 4096, THREE.UnsignedIntType) });
     const w = water.uniforms, U = this.uniforms = { uSurf: { value: SURF_H[2] }, uRain: { value: 0 }, uSea: { value: new THREE.Vector3(1, .3, 0) }, tLand: { value: t }, uLand: { value: new THREE.Vector3(CX, CZ, SIZE) }, tShade: { value: rt.depthTexture }, uShadeM: { value: new THREE.Matrix4() }, uMan: { value: new THREE.Vector4() }, uManS: { value: SUN } };
-    const lit = { ...U, tBed: w.tBed, tSand: w.tSand, uSun: w.uSun, uSunC: w.uSunC, uAmb: w.uAmb, tSky: w.tSky, uTime: w.uTime, uAbs: w.uAbs, uSca: w.uSca, tLeaf: { value: leafT }, tLeafN: { value: leafN }, uUnder: this.under = { value: 0 }, uClip: this.clip = { value: -99 } };
+    const lit = { ...U, tBed: w.tBed, tSand: w.tSand, uSun: w.uSun, uSunC: w.uSunC, uAmb: w.uAmb, tSky: w.tSky, uTime: w.uTime, uAbs: w.uAbs, uSca: w.uSca, tLeaf: { value: leafT }, tLeafN: { value: leafN }, tWood: { value: woodT }, tWoodN: { value: woodN }, uUnder: this.under = { value: 0 }, uClip: this.clip = { value: -99 } };
     const HEAD = `uniform vec3 uSun, uSunC, uAmb, uAbs, uSca; uniform float uUnder; uniform samplerCube tSky; uniform sampler2D tBed; uniform float uTime, uClip; varying vec3 vW, vN; ${LAND} ${SAND}
       vec3 haze(vec3 c){ ${MURK} vec3 V = vW-cameraPosition; float d = length(V); return mix(c, textureLod(tSky, normalize(vec3(V.x,.02*d,V.z)), 3.).rgb, 1.-exp(-pow(d/5200.*(1.+9.*uRain),1.2))); }`;
     // ---- beach and ground
@@ -180,9 +183,23 @@ export class Shore {
     kind('Sabal', 7, ['Sabal', 'Sabal_Far'], [38]); kind('Palmetto', 3, ['Palmetto', 'Palmetto_Far'], [24], 300); kind('Buttonwood', 5, ['Buttonwood', 'Buttonwood_Far'], [34]); kind('Vine', 3, ['Vine'], [], 60);
     // dock: first dry sand going east from open water
     const { x: dx, z: dz } = this.dock = spots.dock;
-    const dock = new THREE.Mesh(geo('Dock'), mat(false)); dock.position.set(dx, 0, dz); dock.rotation.y = Math.PI; dock.updateMatrixWorld(); this.dockMesh = dock; if (!BARE) this.group.add(dock);
-    const pts = this.dockPts = [], line = (ax, az, bx, bz) => { const n = Math.ceil(Math.hypot(bx - ax, bz - az) / .35); for (let i = 0; i < n; i++) pts.push([dx - mix(ax, bx, i / n), dz + mix(az, bz, i / n)]); }; line(4, .95, 29.5, .95); line(4, -.95, 29.5, -.95); line(29.5, .95, 29.5, 4); line(29.5, -.95, 29.5, -4); line(29.5, 4, 34.1, 4); line(29.5, -4, 34.1, -4); line(34.1, -4, 34.1, 4);
-    const hx = spots.hut.x, hz = spots.hut.z; this.hut = new THREE.Mesh(geo('Shop'), dock.material); this.hut.position.set(hx, spots.hut.y + .10, hz); this.hut.rotation.y = SHOP_TURN; if (!BARE) this.group.add(this.hut);
+    // Old wood in the sun: silver gray, dark where the waves wet it, green just above the waterline
+    const dockMat = new THREE.ShaderMaterial({ uniforms: lit, vertexShader: 'attribute vec4 aCol; varying vec4 vC; varying vec3 vW, vN; varying vec2 vU; void main(){ vec4 w = modelMatrix*vec4(position,1.); vW = w.xyz; vN = mat3(modelMatrix)*normal; vC = aCol; vU = uv; gl_Position = projectionMatrix*viewMatrix*w; }', fragmentShader: `${HEAD}
+      uniform sampler2D tWood, tWoodN; varying vec4 vC; varying vec2 vU; vec3 unit(vec3 v){ float l = dot(v,v); return l > 1e-20 ? v*inversesqrt(l) : vec3(0.); }
+      void main(){ if (vW.y < uClip) discard; vec3 V = normalize(cameraPosition-vW), N = unit(vN), G = N, c = vC.rgb, px = dFdx(vW), py = dFdy(vW); vec2 u = vU, ux = dFdx(vU), uy = dFdy(vU); float d = length(cameraPosition-vW), deep = 1., gloss = vC.a, tight = mix(18.,90.,vC.a);
+        float n1 = texture2D(tBed,vec2(vW.x+vW.z,vW.y*1.6)*.55).g, n2 = texture2D(tBed,vec2(vW.x-vW.z,vW.y)*2.3).r, h = vW.y+(n1-.5)*.30+(n2-.5)*.10, wet = 1.-smoothstep(.06,.26,h);
+        if (u.x > 50.) { u.x -= 100.; c *= textureGrad(tWood,u,ux,uy).rgb*2.6; vec3 nm = textureGrad(tWoodN,u,ux,uy).rgb; deep = nm.b; nm.xy = nm.xy*2.-1.; float k = ux.x*uy.y-uy.x*ux.y;
+          if (abs(k) > 1e-14) { vec3 T = unit((px*uy.y-py*ux.y)*sign(k)), B = unit((py*ux.x-px*uy.x)*sign(k)); N = normalize(N+(T*nm.x+B*nm.y)*1.5*(1.-smoothstep(25.,60.,d))); } gloss = .035;
+          c *= .82+.36*texture2D(tBed,vW.xz*.21).g; }                                              // sun and feet wear some places paler than others
+        c = mix(c, c*vec3(.55,.70,.40)+vec3(.006,.012,.002), smoothstep(.62,.22,h)*.75); c *= mix(1.,.42,wet); c = mix(c, mix(vec3(.030,.034,.016),vec3(.085,.080,.045),n2), smoothstep(.02,-.25,h)*.88);      // green film, wet wood, then weed
+        float top = smoothstep(.5,.9,G.y); wet = max(wet, uRain*mix(.45,1.,top)); c *= 1.-.45*uRain*top; gloss = mix(gloss, .30, wet*step(vC.a,.3)); tight = mix(tight, 60., wet);
+        float sh = landShade(vW+G*.06+uSun*.10), nl = max(dot(N,uSun),0.); vec3 bounce = (uSunC*.40*max(uSun.y,0.)+uAmb*.5)*vec3(.24,.36,.33)*(.55-.45*N.y);
+        vec3 col = c*mix(.35,1.,deep)*(uAmb*.95*(.74+.26*N.y)*(.80+.20*sh)+bounce+uSunC*.40*sh*nl); col += uSunC*gloss*sh*pow(max(dot(N,normalize(V+uSun)),0.),tight)*deep;
+        float F = gloss*(.05+.95*pow(1.-max(dot(N,V),0.),5.)); if (gloss > .1) col = mix(col, textureLod(tSky,reflect(-V,N),4.).rgb, min(F*1.6,1.)*(.3+.7*sh)); gl_FragColor = vec4(haze(col),1.); }` });
+    const part = n => { const g = dockG.scene.getObjectByName(n).geometry; g.setAttribute('aCol', g.attributes.color); g.deleteAttribute('color'); const m = new THREE.Mesh(g, dockMat); m.position.set(dx, 0, dz); m.rotation.y = Math.PI; m.updateMatrixWorld(); if (!BARE) this.group.add(m); return m; };
+    this.dockMesh = part('Dock'); this.dockSmall = part('DockSmall');                                            // nails, bolts and barnacles: only drawn close by
+    const pts = this.dockPts = [], line = (ax, az, bx, bz) => { const n = Math.ceil(Math.hypot(bx - ax, bz - az) / .35); for (let i = 0; i < n; i++) pts.push([dx - mix(ax, bx, i / n), dz + mix(az, bz, i / n)]); }; { const { len, t0, half: a, wide: b } = DOCK, e = len + .35; line(2, a, t0, a); line(2, -a, t0, -a); line(t0, a, t0, b); line(t0, -a, t0, -b); line(t0, b, e, b); line(t0, -b, e, -b); line(e, -b, e, b); }
+    const hx = spots.hut.x, hz = spots.hut.z; this.hut = new THREE.Mesh(geo('Shop'), mat(false)); this.hut.position.set(hx, spots.hut.y + .10, hz); this.hut.rotation.y = SHOP_TURN; if (!BARE) this.group.add(this.hut);
     // Everything stands where it stood in version 2.8 (assets/plant-spots.json), so the islands keep their shape: mangroves in the water, sea oats, bushes and palms in bands behind the beach.
     // Some spots get another plant than before. Which one depends only on the place, so it is the same every time.
     const pick = (x, z) => h2(x * .137 + 3.1, z * .219 - 1.7), SWAP = { PalmA: [[.30, 'Sabal']], PalmB: [[.42, 'Sabal']], Grape: [[.20, 'Buttonwood'], [.44, 'Palmetto']], ScrubA: [[.34, 'Palmetto']], ScrubB: [[.16, 'Palmetto']], Grass: [[.13, 'Vine']], Oats: [[.05, 'Vine']], MangroveC: [[.05, 'Buttonwood']] }, SCALE = { Sabal: 1, Palmetto: 1.15, Buttonwood: 1.05, Vine: 1 };
@@ -234,6 +251,7 @@ gl_Position = projectionMatrix*modelViewMatrix*w; }`, fragmentShader: `${CUT} vo
   sea(big, bed, dt) { const S = this.uniforms.uSea.value; S.set(bed.x, bed.y * .3, S.z + (big - S.z) * (1 - Math.exp(-dt / (big > S.z ? .6 : 1.5)))); }
   /** choose which plants to draw and how detailed. all = every plant (for the shadow map) */
   cull(cam, all, low) {
+    this.dockSmall.visible = this.closeUp = !all && !low && Math.hypot(cam.position.x - this.dock.x + 10, cam.position.z - this.dock.z) < 38;
     if (!all) { this.nearby(cam.position); this.fr.setFromProjectionMatrix(this.pm.multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse)); }
     const F = this.fr.planes, seen = (x, z, r) => { for (let i = 0; i < 6; i++) { const n = F[i].normal; if (n.x * x + n.y * 3 + n.z * z + F[i].constant < -r) return false; } return true; };
     const set = (m, i, e) => { const A = m.instanceMatrix.array; for (let k = 0, o = i * 16; k < 16; k++) A[o + k] = e[k]; }, send = (m, n) => { m.count = n; const a = m.instanceMatrix; if (n) { a.clearUpdateRanges(); a.addUpdateRange(0, n * 16); a.needsUpdate = true; } };   // only the plants really drawn are sent to the graphics chip
@@ -261,5 +279,5 @@ gl_Position = projectionMatrix*modelViewMatrix*w; }`, fragmentShader: `${CUT} vo
   /** mirror in the water: leave out ground that lies below height y */
   above(y) { for (const m of this.ground.children) m.visible = m.top > y; }
   /** underwater view: only what stands in the water */
-  submerged(on) { this.group.children.forEach(m => m.visible = !on || m === this.dockMesh || this.roots.includes(m)); }
+  submerged(on) { this.group.children.forEach(m => m.visible = m === this.dockSmall ? this.closeUp : !on || m === this.dockMesh || this.roots.includes(m)); }
 }

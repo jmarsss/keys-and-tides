@@ -1,6 +1,6 @@
 # Keys & Tides: what's left to do
 
-Everything planned or talked about that is not in the game yet. Last updated Dec 24, 2026 (version 3.4).
+Everything planned or talked about that is not in the game yet. Last updated Dec 24, 2026 (version 3.5).
 Finished work is in the change log (`src/changelog.js`). The idea for the fishing game itself is in `GAME_IDEA.md`.
 
 ## Not finished yet
@@ -20,6 +20,10 @@ Finished work is in the change log (`src/changelog.js`). The idea for the fishin
 - The processor matters just as much: before 3.4 it needed about 17 milliseconds per picture, and 60 FPS allows 16.7. Lowering the sharpness does not help with that.
 - Other apps count too. With the Claude window or an iPhone simulator busy on screen, the game once got only 17% of the graphics chip.
 - If it ever gets too slow again: fewer triangles and simpler paint for the boat come next.
+
+## Done in 3.5
+
+- [x] A shorter, more realistic dock with better wood
 
 ## Done in 3.4
 

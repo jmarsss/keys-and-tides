@@ -45,7 +45,9 @@ Main menu: `src/menu.js` draws the cartoon logo and the weathered wood signs; `s
 | `tools/make_web_textures.py` | Packs `foam.png` and `seabed.png` for the browser |
 | `tools/make_sand.py` | Makes `sand.png`: sand grains, trampled beach, ripples, seaweed and shells |
 | `tools/make_foliage.py` | Models real leaves in Blender and photographs them into `assets/foliage.png` and `foliage_n.png` (about 30 s) |
-| `tools/make_shoreline.py` | Builds palms, mangroves, sea grape, sea oats, bushes, rocks, hut and dock in Blender, with simpler versions for far away. Overwrites `assets/shoreline.blend` and `.glb` |
+| `tools/make_dock_wood.py` | Paints the dock's wood: `assets/dock_wood.jpg` and `dock_wood_n.jpg` (a few seconds) |
+| `tools/make_dock.py` | Builds the dock in Blender. Overwrites `assets/dock.blend` and `dock.glb`. Its sizes are also in `DOCK` in `src/shore.js` |
+| `tools/make_shoreline.py` | Builds palms, mangroves, sea grape, sea oats, bushes, rocks and hut in Blender, with simpler versions for far away. Overwrites `assets/shoreline.blend` and `.glb` |
 | `assets/snapper.blend` | The mangrove snapper to edit in Blender, with its hook, blood and movements. Its pictures are in `assets/snapper/`, so keep the two together. The game itself uses `assets/snapper.glb` |
 | `tools/make_motorboat.py` | Builds the boat in Blender. This overwrites `assets/motorboat.blend` and `.glb`. The small parts, wiring and surface pictures are in `tools/boat_detail.py`, which it runs by itself |
 

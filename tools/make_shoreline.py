@@ -315,68 +315,11 @@ def shop():
     b.done('Shop')
 
 # ------------------------------------------------------------ dock: runs along +X from the beach (x=0) to a T-shaped end
-LEN, WID, DECK, T0, TW = 34., 1.9, 1.15, 29.5, 8.
-def dock():
-    R = random.Random(5); b = Build()
-    def wood(): g = R.uniform(.22, .40); return mix((g, g * .94, g * .85), (g * .9, g * .72, g * .52), R.random() ** 3)
-    def planks(x0, x1, y0, y1):
-        x = x0
-        while x < x1 - .05:
-            w = .142; z = DECK + R.uniform(-.004, .004); e = R.uniform(0, .035); c = wood(); b.box((x + .004 + R.uniform(0, .004), y0 - e, z - .038), (x + w - .004, y1 + e * R.random(), z), c)
-            for yy in ((y0 + .14, y1 - .14) if y1 - y0 < 3 else (y0 + .14, (y0 + y1) / 2, y1 - .14)):
-                for dx in (.04, .10): b.tube([Vector((x + dx, yy, z - .01)), Vector((x + dx, yy, z + .0025))], .0055, (.09, .055, .035), 5, cap=True)      # nail heads
-            x += w
-    planks(-1.5, T0, -WID / 2, WID / 2); planks(T0, LEN, -TW / 2, TW / 2)
-    dark = (.17, .15, .125)
-    for y in (-WID / 2 + .12, 0, WID / 2 - .12): b.box((-1.5, y - .04, DECK - .24), (T0, y + .04, DECK - .042), dark)
-    for x in (T0 + .15, (T0 + LEN) / 2, LEN - .15): b.box((x - .04, -TW / 2, DECK - .24), (x + .04, TW / 2, DECK - .042), dark)
-    for y in (-TW / 2 - .02, TW / 2 - .02): b.box((T0, y, DECK - .2), (LEN, y + .04, DECK - .01), dark)
-    b.box((LEN - .02, -TW / 2, DECK - .2), (LEN + .02, TW / 2, DECK - .01), dark)
-    def piling(x, y, top, depth, cap):
-        def col(t, i): z = -depth + (top + depth) * t; return mix((.045, .042, .030), (.23, .20, .165), min(1, max(0, (z - .15) / .45))) if z > -.35 else (.05, .055, .035)
-        n = 14; lx = R.uniform(-.03, .03); b.tube([Vector((x + lx * i / n, y, -depth + (top + depth) * i / n)) for i in range(n + 1)], .125, col, 14, cap=True, uv=WOOD)
-        for i in range(9 if x > 6 else 0): a = R.random() * 6.283; h = R.uniform(-.25, .16); b.blob((x + math.cos(a) * .125, y + math.sin(a) * .125, h), (.035, .035, .03), (.36, .35, .31), 3, 5)       # barnacles
-        if cap: b.tube([Vector((x + lx, y, top - .02)), Vector((x + lx, y, top + .05)), Vector((x + lx, y, top + .20))], lambda t: .15 if t < .9 else .012, (.72, .72, .70), 12)
-    for i in range(10):
-        x = .8 + i * 3.15
-        for sg in (-1, 1): tall = i % 3 == 2; piling(x, sg * (WID / 2 + (.10 if tall else -.16)), DECK + .95 if tall else DECK - .05, 1.6 + .13 * x * .6, tall)
-        b.box((x - .16, -WID / 2, DECK - .40), (x - .08, WID / 2, DECK - .235), dark)
-    for x in (T0 + .25, LEN + .10):
-        for y in (-TW / 2 + .2, -1.4, 1.4, TW / 2 - .2): t = x > LEN; piling(x, y, DECK + 1.0 if t else DECK - .05, 4.2, t)
-    st = (.62, .63, .64)
-    for y in (-2.7, 0, 2.7):                                                    # cleats on the end
-        b.box((LEN - .28, y - .03, DECK), (LEN - .22, y + .03, DECK + .07), st); b.tube([Vector((LEN - .25, y - .15, DECK + .085)), Vector((LEN - .25, y + .15, DECK + .085))], .017, st, 6)
-    for s in (-.22, .22): b.tube([Vector((T0 + 1.6 + s, TW / 2 + .10, -1.1)), Vector((T0 + 1.6 + s, TW / 2 + .10, DECK + .75)), Vector((T0 + 1.6 + s, TW / 2 - .22, DECK + .85)), Vector((T0 + 1.6 + s, TW / 2 - .30, DECK))], .022, st, 6)
-    for i in range(8): z = -1. + i * .3; b.box((T0 + 1.38, TW / 2 + .07, z), (T0 + 1.82, TW / 2 + .13, z + .035), st)
-    def rope(pts, r=.014): b.tube([Vector(p) for p in pts], r, lambda t, i: mix((.50, .44, .32), (.38, .32, .22), (i % 2)), 6)
-    for x0, y0 in ((LEN - .95, 2.7), (T0 + .7, -2.9)): rope([(x0 + math.cos(a) * (.24 - .011 * a), y0 + math.sin(a) * (.24 - .011 * a), DECK + .016) for a in (i * .45 for i in range(40))], .013)      # flat coils of rope
-    for x, y in ((LEN + .10, -TW / 2 + .2), (LEN + .10, TW / 2 - .2)): rope([(x + math.cos(a) * .137, y + math.sin(a) * .137, DECK + .62 + .009 * a) for a in (i * .52 for i in range(38))]); rope([(x, y + .13, DECK + .62), (x - .25, y * .93, DECK + .15), (x - .75, y * .88, DECK + .02)])
-    # fish cleaning table with a hose pipe and a cutting board
-    for x in (LEN - 1.75, LEN - .75):
-        for y in (-TW / 2 + .16, -TW / 2 + .62): b.box((x - .04, y - .04, DECK), (x + .04, y + .04, DECK + .88), dark)
-    b.box((LEN - 1.9, -TW / 2 + .06, DECK + .88), (LEN - .6, -TW / 2 + .74, DECK + .92), (.62, .63, .62)); b.box((LEN - 1.6, -TW / 2 + .2, DECK + .92), (LEN - 1.05, -TW / 2 + .58, DECK + .945), (.70, .68, .62)); b.box((LEN - 1.9, -TW / 2 + .04, DECK + .92), (LEN - .6, -TW / 2 + .07, DECK + 1.12), wood())
-    b.tube([Vector((LEN - .8, -TW / 2 + .1, DECK)), Vector((LEN - .8, -TW / 2 + .1, DECK + 1.25)), Vector((LEN - .8, -TW / 2 + .2, DECK + 1.36)), Vector((LEN - .8, -TW / 2 + .34, DECK + 1.28))], .017, (.66, .66, .64), 8)
-    for x in (T0 + 1.2, T0 + 2.9):                                              # rod holders on the rail side, a bucket by the table
-        b.tube([Vector((x, TW / 2 + .06, DECK + .02)), Vector((x, TW / 2 + .06, DECK + .42))], .032, (.74, .74, .72), 10)
-    b.tube([Vector((LEN - 2.3, -TW / 2 + .5, DECK)), Vector((LEN - 2.3, -TW / 2 + .5, DECK + .34))], lambda t: .13 + .025 * t, (.80, .79, .74), 16)
-    # lantern post and a bench, like the resort docks in the photos
-    b.tube([Vector((T0 + .5, -TW / 2 + .5, DECK)), Vector((T0 + .5, -TW / 2 + .5, DECK + 2.3))], .045, (.20, .18, .15), 8); b.box((T0 + .38, -TW / 2 + .38, DECK + 2.3), (T0 + .62, -TW / 2 + .62, DECK + 2.62), (.75, .68, .48)); b.box((T0 + .33, -TW / 2 + .33, DECK + 2.62), (T0 + .67, -TW / 2 + .67, DECK + 2.67), (.05, .05, .05))
-    for y in (1.6, 3.1): b.box((T0 + .35, y, DECK), (T0 + .75, y + .08, DECK + .42), dark)
-    for x in (.30, .47, .64): b.box((T0 + x, 1.45, DECK + .42), (T0 + x + .14, 3.35, DECK + .46), (.36, .33, .29))
-    # weigh station: a post with a hanging scale and a board, traps waiting to go out, tyres as bumpers
-    px, py = LEN - .45, TW / 2 - 1.2
-    for y in (py - .65, py + .65): b.box((px - .05, y - .05, DECK), (px + .05, y + .05, DECK + 2.35), dark)
-    b.box((px - .06, py - .85, DECK + 2.30), (px + .06, py + .85, DECK + 2.42), dark); b.tube([Vector((px, py, DECK + 2.3)), Vector((px, py, DECK + 2.1))], .006, st, 5); b.tube([Vector((px - .03, py, DECK + 1.97)), Vector((px + .03, py, DECK + 1.97))], .14, (.72, .70, .62), 18, cap=True); b.tube([Vector((px, py, DECK + 1.84)), Vector((px, py + .02, DECK + 1.62)), Vector((px, py + .05, DECK + 1.57)), Vector((px, py + .08, DECK + 1.62))], .008, st, 6)
-    b.box((px - .03, py - .72, DECK + 2.42), (px + .03, py + .72, DECK + 2.80), (.055, .19, .24)); words(b, 'WEIGH IN', (px + .032, py, DECK + 2.61), .27, (.85, .80, .66), (0, 1, 0), (0, 0, 1)); words(b, 'WEIGH IN', (px - .032, py, DECK + 2.61), .27, (.85, .80, .66), (0, -1, 0), (0, 0, 1))
-    for x, y, z, t in ((T0 + .75, -TW / 2 + 1.3, DECK, .05), (T0 + .78, -TW / 2 + 2.0, DECK, -.06), (T0 + .76, -TW / 2 + 1.65, DECK + .43, .10)): trap(b, x, y, z, t, R)
-    for y in (-2.6, -.5, .6, 2.4): ring = [Vector((LEN + .12, y + math.cos(a) * .24, DECK - .42 + math.sin(a) * .24)) for a in (i * 6.2832 / 18 for i in range(19))]; b.tube(ring, .085, (.028, .028, .030), 9)
-    b.done('Dock')
-
 palm('PalmA', 1, 8.6, 3.0); palm('PalmA_Far', 1, 8.6, 3.0, True); palm('PalmB', 7, 5.6, 1.6); palm('PalmB_Far', 7, 5.6, 1.6, True); palm('PalmC', 4, 10.6, 2.0); palm('PalmC_Far', 4, 10.6, 2.0, True)
 mangrove('MangroveA', 3, 4.8, 5.0); mangrove('MangroveB', 9, 3.6, 4.6, 14); mangrove('MangroveC', 5, 6.8, 5.6, 21)
 grape('Grape', 6, 2.7, 3.6); scrub('ScrubA', 2, 1.35, 2.3, WOODY); scrub('ScrubB', 8, 1.0, 1.9, SILVER)
 oats('Oats', 2, 12, 9, .75); oats('Grass', 5, 15, 0, .8); agave('Agave', 3); wrack('Wrack', 4); rock('RockA', 1, .8, .55); rock('RockB', 5, .42, .7); driftwood('Driftwood', 3); pencils('Pencils', 6)
-palmetto('Palmetto', 4); sabal('Sabal', 6, 6.2); buttonwood('Buttonwood', 3); vine('Vine', 8); shop(); dock()
+palmetto('Palmetto', 4); sabal('Sabal', 6, 6.2); buttonwood('Buttonwood', 3); vine('Vine', 8); shop()
 bpy.ops.wm.save_as_mainfile(filepath=ROOT + '/assets/shoreline.blend')
 bpy.ops.export_scene.gltf(filepath=ROOT + '/assets/shoreline.glb', export_format='GLB', export_yup=True, export_vertex_color='ACTIVE', export_all_vertex_colors=False, export_materials='EXPORT', export_normals=True, export_texcoords=True)
 import sys; sys.path.insert(0, ROOT + '/tools'); from shrink_glb import shrink; shrink(ROOT + '/assets/shoreline.glb')
