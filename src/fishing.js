@@ -75,11 +75,11 @@ export class Fishing {
   /** where the line leaves for: straight ahead of the camera */
   fwd(o) { return o.set(-Math.sin(this.yaw), 0, -Math.cos(this.yaw)); }
   cast() {
-    const g = this.gear(), R = g.cast * (.25 + .75 * this.power), v = Math.sqrt(R * G / Math.sin(1.4)) * .97, d = this.fwd(this.f1 ||= v3()); this.hook.copy(this.tipW); this.vel.copy(d).multiplyScalar(v * Math.cos(.70)); this.vel.y = v * Math.sin(.70); this.vel.add(this.boat.vel); this.state = 'fly'; this.t = 0; this.float.visible = this.line.visible = true;
+    this.on.sound?.('cast', .35 + .5 * this.power, .9 + .25 * this.power); const g = this.gear(), R = g.cast * (.25 + .75 * this.power), v = Math.sqrt(R * G / Math.sin(1.4)) * .97, d = this.fwd(this.f1 ||= v3()); this.hook.copy(this.tipW); this.vel.copy(d).multiplyScalar(v * Math.cos(.70)); this.vel.y = v * Math.sin(.70); this.vel.add(this.boat.vel); this.state = 'fly'; this.t = 0; this.float.visible = this.line.visible = true;
   }
   landHook() {
     const p = this.hook, s = this.surface(p.x, p.z), d = s - this.bed(p.x, p.z); if (this.shore.height(p.x, p.z) > s - .05) { this.on.say('That landed on dry ground'); this.back(); return; }
-    p.y = s; this.splash(p, 1.4, 10); this.state = 'wait'; this.t = 0; this.depth = d; this.need = this.waitTime(); this.fish = null; if (d < 1.1) this.on.say('Shallow here. Fish like it deeper');
+    p.y = s; this.splash(p, 1.4, 10, 'plop'); this.state = 'wait'; this.t = 0; this.depth = d; this.need = this.waitTime(); this.fish = null; if (d < 1.1) this.on.say('Shallow here. Fish like it deeper');
   }
   back() { this.stop(); this.state = 'ready'; this.t = 0; }
   /** seconds until something takes the bait: quicker close to a school, with better bait, and at dawn and dusk */
@@ -100,7 +100,7 @@ export class Fishing {
   }
   mouth(f) { const L = .155 * f.size, m = this.m1 ||= v3(); return m.set(f.x - Math.sin(f.yaw) * Math.cos(f.pitch) * L, f.y + Math.sin(f.pitch) * L, f.z - Math.cos(f.yaw) * Math.cos(f.pitch) * L); }
   bleed(p, n, r) { for (let i = 0; i < n; i++) { const j = this.bi++ % this.bn, b = this.bv[j]; b.t = -Math.random() * .4; b.r = r * rnd(.6, 1.3); b.v.set(rnd(-1, 1), rnd(-.3, .7), rnd(-1, 1)).multiplyScalar(.09); this.bp.set([p.x + rnd(-1, 1) * .02, p.y, p.z + rnd(-1, 1) * .02], j * 3); } }
-  splash(p, up, n) { for (let i = 0; i < n; i++) { const a = Math.random() * 6.283, s = up * rnd(.15, .5); this.spray.add(p.x, p.y + .02, p.z, Math.cos(a) * s, up * rnd(.4, 1), Math.sin(a) * s, i % 5 ? 0 : 2, .5, .8); } this.wake.splat(p.x, p.z, .16, .25, .15, .1); }
+  splash(p, up, n, what = 'splash') { this.on.sound?.(what, what === 'plop' ? .8 : Math.min(1, .12 + n * .03), what === 'plop' ? 1 : 1.35 - .15 * up, p); for (let i = 0; i < n; i++) { const a = Math.random() * 6.283, s = up * rnd(.15, .5); this.spray.add(p.x, p.y + .02, p.z, Math.cos(a) * s, up * rnd(.4, 1), Math.sin(a) * s, i % 5 ? 0 : 2, .5, .8); } this.wake.splat(p.x, p.z, .16, .25, .15, .1); }
   lose(text) { const f = this.fish; if (f) { f.hold = false; f.hooked = false; f.clip = null; f.scare = 1; f.s.x = f.x; f.s.z = f.z; f.s.bed = f.bed = this.bed(f.x, f.z); f.s.solo = false; f.s.mine = false; f.level = .3; this.fish = null; } this.on.say(text); this.back(); }
   /** a copy of the fish that hangs from the line, out of the water */
   lift() {
@@ -139,7 +139,7 @@ export class Fishing {
     const pull = Math.min(this.w, 6 + this.w * .45) * k.fight * (.35 + 1.5 * this.run) * (.25 + .75 * this.stam), force = pull / g.lb, reel = this.held ? 1 : 0, against = clamp(this.side * this.dirn, -1, 1);
     // tension: the fish's pull, plus winding against it. A good reel lets line slip out before it breaks
     let want = force * (.75 + .30 * reel) + reel * (.16 + .30 * this.run * (1 - g.drag)) - against * .10 * this.run; const slip = clamp((want - (.62 + .22 * g.drag)) / .4, 0, 1) * g.drag; want -= slip * .35; if (!reel) want = Math.min(want, .30 + force * .35) * (.25 + .75 * this.run); this.tension += (want - this.tension) * (1 - Math.exp(-dt * 3.2));
-    const out = (reel ? clamp(force - .55, 0, 1.2) * (.4 + slip) : .35 + force * .9) * this.run * 1.5; this.L += (out - reel * g.speed * clamp(1.15 - this.tension * .75, .15, 1)) * dt; this.pose.reel = reel * dt * 14;
+    const out = (reel ? clamp(force - .55, 0, 1.2) * (.4 + slip) : .35 + force * .9) * this.run * 1.5; this.takes = out; this.L += (out - reel * g.speed * clamp(1.15 - this.tension * .75, .15, 1)) * dt; this.pose.reel = reel * dt * 14;
     this.stam = Math.max(0, this.stam - dt * (.012 + .10 * this.tension * (1 + .8 * Math.max(0, against)) / (1 + this.w * .10)));
     this.ang += this.dirn * this.run * .9 * dt / Math.max(1, this.L * .22); const near = clamp(1 - (this.L - 2) / 6, 0, 1), x = tip.x - Math.sin(this.ang) * this.L, z = tip.z - Math.cos(this.ang) * this.L, s = this.surface(x, z), bed = this.bed(x, z);
     if (bed > s - .5) { this.dirn *= -1; this.ang += this.dirn * dt * 2; this.L = Math.max(1.5, this.L - dt * 2); }

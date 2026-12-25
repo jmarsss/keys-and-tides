@@ -35,7 +35,7 @@ export class Walker {
   /** climb out. Returns false when there is nowhere to go */
   out() {
     if (this.on) return false; if (Math.abs(this.boat.speed) > 1.6) { this.say('Stop the boat first'); return false; } const to = this.landing(); if (!to) { this.say('Too far from land. Get next to the dock or the beach'); return false; }
-    const A = this.angler, B = this.boat, from = v3(A.eye.x, 0, A.eye.z).applyQuaternion(B.q).add(B.group.position); from.y += B.name === 'skiff' ? .16 : .38; this.on = true; B.on = B.crank = false; B.keyIn = B.keyTurn = 0; this.moor.copy(B.pos); this.yaw = Math.atan2(-(to.x - from.x), -(to.z - from.z)); this.pos.copy(from); this.hop = { t: 0, a: from, b: v3(to.x, to.y, to.z) }; this.v = 0;
+    const A = this.angler, B = this.boat, from = v3(A.eye.x, 0, A.eye.z).applyQuaternion(B.q).add(B.group.position); from.y += B.name === 'skiff' ? .16 : .38; this.on = B.ashore = true; B.on = B.crank = false; B.keyIn = B.keyTurn = 0; this.moor.copy(B.pos); this.yaw = Math.atan2(-(to.x - from.x), -(to.z - from.z)); this.pos.copy(from); this.hop = { t: 0, a: from, b: v3(to.x, to.y, to.z) }; this.v = 0;
     this.scene.add(this.group); this.group.add(A.root); A.walk = this.step; A.now = null; A.stand = false; A.reach = 0; this.place(); return true;
   }
   /** back into the boat; quick = at once */
@@ -43,7 +43,7 @@ export class Walker {
     if (!this.on) return; if (!quick && !this.near()) { this.say('Walk back to the boat to get in'); return; } if (quick) { this.seat(); return; }
     const B = this.boat, b = v3(.1, B.name === 'skiff' ? .16 : .38, .9).applyQuaternion(B.q).add(B.group.position); this.yaw = Math.atan2(-(b.x - this.pos.x), -(b.z - this.pos.z)); this.hop = { t: 0, a: this.pos.clone(), b, in: true };
   }
-  seat() { this.on = false; this.hop = null; const A = this.angler; A.walk = null; A.now = null; this.boat.group.add(A.root); this.group.removeFromParent(); }
+  seat() { this.on = this.boat.ashore = false; this.hop = null; const A = this.angler; A.walk = null; A.now = null; this.boat.group.add(A.root); this.group.removeFromParent(); }
   place() { this.group.position.copy(this.pos); this.group.rotation.y = this.yaw; this.group.updateMatrixWorld(); }
   /** ax, az: where to go, in world directions, length 0 to 1. run: hurry */
   update(dt, ax, az, run) {

@@ -100,7 +100,7 @@ export class Boat {
     C.forEach((n, i) => this.bend.uCord.value[i].copy(n.p).sub(n.r));
   }
   /** leave out what nobody can see: tiny parts in the mirror image (1), the whole cockpit in the view from below (2). 0 = everything */
-  detail(k) { if (this.crew) this.crew.visible = k < 2; for (const o of this.crewSmall) o.visible = !k; for (const o of this.small) o.visible = !k; for (const o of this.inside) o.visible = k < 2; }
+  detail(k) { if (this.crew) this.crew.visible = k < 2 || !!this.ashore; for (const o of this.crewSmall) o.visible = !k; for (const o of this.small) o.visible = !k; for (const o of this.inside) o.visible = k < 2; }
   buildHull(m) {
     const g = m.geometry, p = g.attributes.position, idx = g.index, map = new Map(), V = [], T = []; const a = v3(), b = v3(), c = v3();
     const id = i => { a.fromBufferAttribute(p, i).applyMatrix4(m.matrixWorld); const k = a.toArray().map(x => x.toFixed(3)).join(); if (!map.has(k)) { map.set(k, V.length); V.push(a.clone().sub(COM)); } return map.get(k); };
@@ -215,7 +215,7 @@ export class Boat {
   /** The hull coming down onto the water. drop = how fast this bit of hull and the water meet (m/s, waves included).
    *  The water squeezed out leaves faster than the hull arrives, so a small bump spits and a real slam throws a sheet: height and reach follow drop, amount follows its energy (drop squared). */
   slam(m1, m2, n, len, hl, drop) {
-    const x = drop - SLAM, px = this.pos.x, pz = this.pos.z, fx = this.wakeInfo.fx, fz = this.wakeInfo.fz; this.hit = Math.max(this.hit || 0, drop);
+    const x = drop - SLAM, px = this.pos.x, pz = this.pos.z, fx = this.wakeInfo.fx, fz = this.wakeInfo.fz; this.hit = Math.max(this.hit || 0, drop); this.thud = Math.max(this.thud || 0, drop);
     let k = Math.floor(Math.min(46, len * x * x * 190 * this.emit) + Math.random());
     for (let i = 0; i < k; i++) {
       const t = Math.random(), q = Math.random(), e = .35 + .65 * Math.random(), pick = Math.random(), kind = pick < .06 ? 1 : pick < .36 ? 2 : 0, out = Math.min(11, drop * (1.0 + 1.5 * q)) * e, up = Math.min(8.5, drop * (.45 + 1.15 * (1 - q) * Math.random() ** .5)) * e, of = .05 + .1 * Math.random(), ax = m1.x + (m2.x - m1.x) * t, az = m1.z + (m2.z - m1.z) * t;
