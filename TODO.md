@@ -1,11 +1,10 @@
 # Keys & Tides: what's left to do
 
-Everything planned or talked about that is not in the game yet. Last updated Dec 24, 2026 (version 3.5).
+Everything planned or talked about that is not in the game yet. Last updated Dec 25, 2026 (version 3.7).
 Finished work is in the change log (`src/changelog.js`). The idea for the fishing game itself is in `GAME_IDEA.md`.
 
 ## Not finished yet
 
-- [ ] **Real recordings for everything besides the engine.** Rain, wind, beach waves, water against the boat, reel, cast and splashes have no sound yet. Nine free recordings are picked out and John said yes. Next step: he signs in at freesound.org in Chrome on the Windows PC, then they can be downloaded.
 - [ ] The Unreal version, with Unreal lighting (parked in `FishingGame/`)
 
 ## Later, not now
@@ -20,6 +19,16 @@ Finished work is in the change log (`src/changelog.js`). The idea for the fishin
 - The processor matters just as much: before 3.4 it needed about 17 milliseconds per picture, and 60 FPS allows 16.7. Lowering the sharpness does not help with that.
 - Other apps count too. With the Claude window or an iPhone simulator busy on screen, the game once got only 17% of the graphics chip.
 - If it ever gets too slow again: fewer triangles and simpler paint for the boat come next.
+
+## Done in 3.7
+
+- [x] The Mac version (3.6) and the Windows version (3.3) combined into one
+- [x] Real recordings for rain, wind, beach waves, water against the boat, reel, cast and splashes (made on Windows)
+- [x] Evening light in the shop (made on Windows)
+
+## Done in 3.6
+
+- [x] A fitting font for every sign and label
 
 ## Done in 3.5
 

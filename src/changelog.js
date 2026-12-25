@@ -2,6 +2,11 @@
 // Every change to the game gets listed here, small ones too: add a new version on top for each update. American dates.
 // list: plain lines, or groups written as ['Heading', 'line', 'line'].
 export const CHANGES = [
+  { v: '3.7', title: 'Mac and Windows together', when: 'Dec 25, 2026', on: 'Mac', list: [
+    'The Mac version (3.6) and the Windows version (3.3) are now one game with everything from both',
+    ['New on the Mac', 'Real recordings for rain, wind, beach waves, water against the boat, fishing and wading, with their own slider in Settings', 'After dark the shop is lit by its lamps, with two extra lamps on the boats', 'Messages from the boat no longer stay on the screen in the shop'],
+    ['New for Windows', 'The shorter, more realistic dock, new lettering on every sign, the front bench fix, and all the speed work from the Mac'],
+  ] },
   { v: '3.6', title: 'New lettering on every sign', when: 'Dec 25, 2026', on: 'Mac', list: [
     ['Signs outside', 'Weigh In on the dock is now flowing sign painter lettering, and bigger', 'Bait & Tackle has old-fashioned outlined letters, We Buy Fish looks painted with a brush, and Ice is in bold block letters'],
     ['In the shop', 'Rods has carved-looking capitals, We Buy Fish is handwritten, and Bait and the chum bucket look painted with a brush', 'The small labels on the fishing line and coolers have a clean, narrow font', 'The letters on the chum bucket stick out less'],
@@ -17,6 +22,10 @@ export const CHANGES = [
   { v: '3.4', title: 'Sharp and smooth on the Mac', when: 'Dec 24, 2026', on: 'Mac', list: [
     ['Speed', 'The Mac now holds 60 FPS at full sharpness most of the time. Before, it had to make the picture softer to get there', 'Working out where the water is, for the boat and every drop of spray, takes much less time. The waves and the boat move exactly as before', 'Mangroves more than 170 meters away use about a third of the triangles, with fewer but larger leaves', 'The reflection in the water uses the simpler mangroves from closer by'],
   ] },
+  { v: '3.3', title: 'Real sounds', when: 'Dec 25, 2026', on: 'Windows', list: [
+    ['Sound', 'Real recordings for everything around you, not just the engine', 'Rain, and wind that swells with the gusts and grows from Calm to Stormy', 'Waves on the beach: louder as you get closer and in bigger water, and they come from the side the beach is on', 'Water lapping against the boat, fading out as you speed up', 'A splash when the boat slams down on a wave, louder for a harder hit', 'Fishing: the cast, the plop of the bait, the reel ticking as you wind, the drag singing when a fish takes line, and splashes from the fish', 'Splashing steps when you wade', 'Everything sounds dull under water and muffled inside the shop', 'New slider in Settings for water, weather and fishing sound, next to the one for the engine. The game remembers it'],
+    ['Shop', 'After dark the shop is lit by its lamps only: no more sunlight on the floor at night', 'Two lamps shine on the boats after dark', 'Reflections in the shop match the time of day', 'Messages from the boat no longer stay on the screen when you walk in'],
+    ['On foot', 'You can see your legs through the water when you wade']] },
   { v: '3.3', title: 'The shop on the Mac', when: 'Dec 24, 2026', on: 'Mac', list: [
     ['Mac', 'Walking around, the 3D shop and picking a boat from Windows 3.2 now work together with the Mac speed work from 3.1', 'Walking and the inside of the shop run at 60 FPS on the Mac', 'The sea in the shop windows, the boats in the shop and the player on foot always use the full models, not the simpler copies'],
     ['Fixes', 'Your legs no longer disappear under the water when you walk in the shallows'],
