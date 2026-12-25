@@ -23,11 +23,13 @@ Main menu: `src/menu.js` draws the cartoon logo and the weathered wood signs; `s
 | `src/boat.js` | Hull forces, engine, steering. Impact splash is `slam` (`SLAM` = slowest hit that splashes). Mass, balance point and thrust are near the top and in `step`. `tune` = how gently the wheel eases back at speed (`slow`, `soft`), how hard the hull grips sideways (`grip`) and resists spinning (`damp`) |
 | `src/engine.js` | Engine sound: real outboard recordings blended by revs, load and propeller depth, then placed by distance, direction and under water. The revs and dial readings come from `engine` in `boat.js` |
 | `tools/make_engine_loops.py` | Cuts the recordings in `assets/sounds/source` into seamless loops at a known engine speed. All are Creative Commons 0 from freesound.org: 334173 (abricenop), 454201 and 637744 (kyles) |
+| `src/ambience.js` | All other sounds: rain, wind, beach, hull, reel, cast and splashes, and how loud each one is |
+| `tools/make_game_sounds.py` | Cuts those sounds out of long recordings with Blender. All are Creative Commons 0 from freesound.org: rain 572429 (TRP), wind 876000 (SignatureSoundsOrg), beach 352356 (Alex_hears_things), hull 480838 (craigsmith), reel 118973 (esperri), splash 507091, drag 563556 and cast 529665 (paulprit), plop 853279 (el_boss) |
 | `src/fishing.js` | Casting, bites, setting the hook, the fight (tension, drag, stamina), blood, landing, and the rod and reel |
 | `src/career.js` | Money, gear and prices (`GEAR`), crews, your shop, and saving |
 | `src/shop.js` | The 3D shop: camera spots (`SPOTS`), previews, your fish on ice, the map, and the cards |
 | `src/walk.js` | Getting out of the boat, walking and running, and what you bump into |
-| `tools/make_shop.py` | Builds the shop and everything for sale in Blender and bakes its light (about a minute). Overwrites `assets/shop.blend`, `shop.glb` and its pictures |
+| `tools/make_shop.py` | Builds the shop and everything for sale in Blender and bakes its light, by day and after dark (about a minute and a half). Overwrites `assets/shop.blend`, `shop.glb` and its pictures |
 | `src/species.js` | The kinds of fish (`KINDS`: size, weight, price, depth, bite, strength) |
 | `src/fish.js` | How fish swim, school and are drawn |
 | `src/angler.js` | The player: poses, and hands that reach for things |
