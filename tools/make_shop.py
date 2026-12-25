@@ -352,8 +352,8 @@ def light(kind, name, at, energy, col, size=.1, rot=None, sizey=None):
     if rot is not None: o.rotation_mode = 'QUATERNION'; o.rotation_quaternion = V(rot).to_track_quat('-Z', 'Y')
     return o
 for x, y, z in LAMPS: light('POINT', 'lamp', (x, y, z + .03), 62, (1., .74, .47), .05)
-light('SUN', 'sun', (0, 0, 9), 7.5, (1., .90, .74), .012, (-.80, .34, -.62)); w = bpy.data.worlds.new('w'); bpy.context.scene.world = w; w.use_nodes = True; next(n for n in w.node_tree.nodes if n.type == 'BACKGROUND').inputs[0].default_value = (.56, .74, 1., 1); next(n for n in w.node_tree.nodes if n.type == 'BACKGROUND').inputs[1].default_value = 1.5
-light('AREA', 'door', (0, -.6, 1.4), 90, (.85, .93, 1.), 1.5, (0, 1, 0), 2.4)
+sun = light('SUN', 'sun', (0, 0, 9), 7.5, (1., .90, .74), .012, (-.80, .34, -.62)); w = bpy.data.worlds.new('w'); bpy.context.scene.world = w; w.use_nodes = True; next(n for n in w.node_tree.nodes if n.type == 'BACKGROUND').inputs[0].default_value = (.56, .74, 1., 1); next(n for n in w.node_tree.nodes if n.type == 'BACKGROUND').inputs[1].default_value = 1.5
+door = light('AREA', 'door', (0, -.6, 1.4), 90, (.85, .93, 1.), 1.5, (0, 1, 0), 2.4)
 for n in ('Backdrop_View', 'WindowView_View'): bpy.data.objects[n].hide_render = True
 # the boats and rods throw shade too, but are not part of this file
 extra = []
@@ -379,10 +379,15 @@ except Exception as e: print('no graphics chip for the light:', e)
 bpy.ops.object.select_all(action='DESELECT'); rm.select_set(True); bpy.context.view_layer.objects.active = rm; bpy.ops.object.bake(type='DIFFUSE', pass_filter={'DIRECT', 'INDIRECT'}, margin=6, use_clear=True); print('BAKED')
 px = np.empty(SIZE * SIZE * 4, 'f'); img.pixels.foreach_get(px); px = px.reshape(SIZE, SIZE, 4)[..., :3]; print('LIGHT', np.percentile(px, [5, 50, 90, 99, 99.9]))
 save('shop_light.jpg', np.clip(px / 4., 0, 1) ** (1 / 2.2), 90)                 # stored darker and curved, so bright spots and dark corners both survive; src/shop.js undoes it
+# the same room after dark: only the lamps, and a little blue from outside
+N2 = SIZE // 2; img2 = bpy.data.images.new('night', N2, N2, float_buffer=True, alpha=False); img2.colorspace_settings.name = 'Linear Rec.709'
+for m in me.materials: next(n for n in m.node_tree.nodes if n.type == 'TEX_IMAGE').image = img2
+sun.data.energy = 0; door.data.energy = .8; next(n for n in bpy.context.scene.world.node_tree.nodes if n.type == 'BACKGROUND').inputs[1].default_value = .025; s.cycles.samples = 64 if QUICK else 500
+bpy.ops.object.bake(type='DIFFUSE', pass_filter={'DIRECT', 'INDIRECT'}, margin=3, use_clear=True); px = np.empty(N2 * N2 * 4, 'f'); img2.pixels.foreach_get(px); save('shop_night.jpg', np.clip(px.reshape(N2, N2, 4)[..., :3] / 4., 0, 1) ** (1 / 2.2), 90)
 # ------------------------------------------------------------ save
 for o in extra: bpy.data.objects.remove(o)
 for m in me.materials: m.node_tree.nodes.remove(next(n for n in m.node_tree.nodes if n.type == 'TEX_IMAGE'))
-bpy.data.images.remove(img); bpy.data.orphans_purge(do_recursive=True); bpy.ops.wm.save_as_mainfile(filepath=ROOT + 'shop.blend')
+bpy.data.images.remove(img); bpy.data.images.remove(img2); bpy.data.orphans_purge(do_recursive=True); bpy.ops.wm.save_as_mainfile(filepath=ROOT + 'shop.blend')
 for o in list(bpy.data.objects):
     if o.type == 'LIGHT': bpy.data.objects.remove(o)
 bpy.ops.export_scene.gltf(filepath=ROOT + 'shop.glb', export_format='GLB', export_yup=True, export_vertex_color='ACTIVE', export_all_vertex_colors=False, export_materials='EXPORT', export_normals=True, export_texcoords=True); sys.path.insert(0, os.path.dirname(ROOT[:-1]) + '/tools'); from shrink_glb import shrink; shrink(ROOT + 'shop.glb', ('Wood', 'Screen', 'Map', 'View')); print('DONE', os.path.getsize(ROOT + 'shop.glb') / 1e6, 'MB')
