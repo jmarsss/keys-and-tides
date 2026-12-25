@@ -4,9 +4,10 @@ Modelled from photos of the Keys (Bahia Honda, mangrove islands). Leaves are pic
 UV: 0-1 = a place on the leaf sheet, LEAF = plain coloured leaf, WOOD (10+) = wood grain in metres, RING (30+) = palm trunk rings, ROCK (50+) = pitted stone.
 Metres, +Z up, ground/water level at z=0.  Vertex colour = colour (linear); alpha = how much the wind moves that point.
 """
-import bpy, math, os, random
+import bpy, math, os, random, sys
 from mathutils import Vector, Matrix, Quaternion, noise
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+sys.path.insert(0, ROOT + '/tools'); from sign_fonts import font
 bpy.ops.object.select_all(action='SELECT'); bpy.ops.object.delete()
 MAT = bpy.data.materials.new('Shore'); MAT.use_nodes = True
 _n = MAT.node_tree; _a = _n.nodes.new('ShaderNodeVertexColor'); _a.layer_name = 'Col'
@@ -259,8 +260,8 @@ def pencils(name, seed):                                                      # 
     b.done(name)
 
 # ------------------------------------------------------------ bait shop: the hut grown up. Thatch roof, plank walls, a counter that looks out over the water, and everything a tackle shop hangs outside
-def words(b, text, at, size, col, right, up, deep=.012):                       # painted wooden letters
-    cu = bpy.data.curves.new('t', 'FONT'); cu.body = text; cu.size = size; cu.align_x = 'CENTER'; cu.align_y = 'CENTER'; cu.extrude = deep; cu.resolution_u = 3; ob = bpy.data.objects.new('t', cu); bpy.context.collection.objects.link(ob); me = bpy.data.meshes.new_from_object(ob.evaluated_get(bpy.context.evaluated_depsgraph_get())); bpy.data.objects.remove(ob); right, up = Vector(right), Vector(up); out = right.cross(up)
+def words(b, text, at, size, col, right, up, deep=.012, kind='marker'):                       # painted wooden letters
+    cu = bpy.data.curves.new('t', 'FONT'); cu.body = text; cu.font = font(kind); cu.size = size; cu.align_x = 'CENTER'; cu.align_y = 'CENTER'; cu.extrude = deep; cu.resolution_u = 3; ob = bpy.data.objects.new('t', cu); bpy.context.collection.objects.link(ob); me = bpy.data.meshes.new_from_object(ob.evaluated_get(bpy.context.evaluated_depsgraph_get())); bpy.data.objects.remove(ob); right, up = Vector(right), Vector(up); out = right.cross(up)
     P = lambda v: right * v.x + up * v.y + out * v.z
     for f in me.polygons: b.f.append(tuple(b.vert(Vector(at) + P(me.vertices[i].co), P(f.normal), col, 0, LEAF) for i in f.vertices))
 def trap(b, x, y, z, turn, R):                                                 # spiny lobster trap made of slats
@@ -303,12 +304,12 @@ def shop():
     for i in range(28): x = -ex + (i + .5) * 2 * ex / 28; f = R.choice((-1, 1)); card(b, Vector((x, 0, RG + .16)), Vector((R.uniform(-.2, .2), f, .5)), Vector((R.uniform(-.2, .2), f * .7, -.6)), .95, .7, (3, 2), (.44, .41, .60), .05, Z, 0, False, True, (.26, .24, .34), (.22, .78, .04, .96))
     # signs
     sy, sz = LY + .42, EV - .50; b.box((-1.55, sy - .05, sz - .24), (1.55, sy, sz + .24), (.055, .19, .24)); b.box((-1.60, sy - .06, sz + .23), (1.60, sy + .01, sz + .27), trim); b.box((-1.60, sy - .06, sz - .27), (1.60, sy + .01, sz - .23), trim); [b.tube([Vector((x, sy - .02, sz + .25)), Vector((x, sy - .02, EV + .25))], .008, (.12, .12, .12), 5) for x in (-1.3, 1.3)]
-    words(b, 'BAIT & TACKLE', (0, sy + .004, sz - .01), .36, (.85, .80, .66), (-1, 0, 0), (0, 0, 1))
-    b.box((-LX + .25, LY + .021, .38), (-LX + 2.05, LY + .035, .92), (.72, .69, .60)); words(b, 'WE BUY FISH', (-LX + 1.15, LY + .036, .66), .24, (.55, .06, .04), (-1, 0, 0), (0, 0, 1), .004)
+    words(b, 'BAIT & TACKLE', (0, sy + .004, sz - .01), .38, (.85, .80, .66), (-1, 0, 0), (0, 0, 1), kind='outline')
+    b.box((-LX + .25, LY + .021, .38), (-LX + 2.05, LY + .035, .92), (.72, .69, .60)); words(b, 'WE BUY FISH', (-LX + 1.15, LY + .036, .66), .30, (.55, .06, .04), (-1, 0, 0), (0, 0, 1), .004)
     # hanging buoys, rods against the counter, an ice chest, lobster traps, a life ring, stools
     for i in range(9): x = -LX + .2 + i * .33; h = R.uniform(.25, .6); q = Vector((LX + .10 + R.uniform(0, .05), -LY + .35 + i * .30, EV - .05)); b.tube([q, q - Z * h], .006, (.4, .35, .25), 4); c = R.choice(((.62, .06, .04), (.70, .68, .62), (.70, .32, .03), (.65, .55, .06), (.05, .22, .42))); b.blob(q - Z * (h + .15), (.075, .075, .16), c, 7, 10, shade=lambda n, c=c: (.72, .70, .65) if abs(n.z) < .28 else c)
     for i in range(6): x = LX - .8 + i * .11; b.tube([Vector((x, LY - .10, .14)), Vector((x + .03, LY - .32, 1.3)), Vector((x + .06, LY - .52, 2.35))], lambda t: .013 * (1 - .75 * t) + .002, R.choice(((.05, .05, .06), (.30, .07, .04), (.06, .13, .22))), 6); b.tube([Vector((x + .012, LY - .15, .42)), Vector((x + .012, LY - .06, .42))], .032, (.5, .5, .52), 9, cap=True)
-    b.box((-LX - .95, .2, .0), (-LX - .30, 1.35, .62), (.70, .71, .70)); b.box((-LX - .97, .18, .62), (-LX - .28, 1.37, .70), (.60, .62, .62)); words(b, 'ICE', (-LX - .955, .78, .34), .34, (.05, .20, .42), (0, -1, 0), (0, 0, 1), .004)
+    b.box((-LX - .95, .2, .0), (-LX - .30, 1.35, .62), (.70, .71, .70)); b.box((-LX - .97, .18, .62), (-LX - .28, 1.37, .70), (.60, .62, .62)); words(b, 'ICE', (-LX - .955, .78, .34), .34, (.05, .20, .42), (0, -1, 0), (0, 0, 1), .004, 'block')
     for x, y, z, t in ((LX + .85, 1.2, -.05, .1), (LX + .9, .45, -.05, -.12), (LX + .87, .85, .38, .25), (LX + 1.75, .8, -.05, .6)): trap(b, x, y, z, t, R)
     ring = [Vector((-LX - .06, -.6 + math.cos(a) * .27, 1.55 + math.sin(a) * .27)) for a in (i * 6.2832 / 24 for i in range(25))]; b.tube(ring, .062, lambda t, i: (.72, .10, .05) if i % 6 < 2 else (.78, .77, .73), 9)
     for x in (-1.9, -1.0, -.1): b.tube([Vector((x, LY + .62, .1)), Vector((x, LY + .62, .72))], .035, (.45, .46, .47), 8); b.tube([Vector((x, LY + .62, .72)), Vector((x, LY + .62, .77))], .17, (.40, .09, .05), 14, cap=True); b.tube([Vector((x, LY + .62, .1)), Vector((x, LY + .62, .125))], .19, (.45, .46, .47), 14, cap=True)

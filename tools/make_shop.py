@@ -5,7 +5,7 @@ Metres, +Z up. You come in at y=0 and look along +Y. src/shop.js puts the boats,
 import bpy, bmesh, math, os, random, sys
 import numpy as np
 from mathutils import Vector as V, Matrix, noise
-ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__))) + '/assets/'; QUICK = 'quick' in sys.argv; R = random.Random(7)
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__))) + '/assets/'; QUICK = 'quick' in sys.argv; sys.path.insert(0, os.path.dirname(ROOT[:-1]) + '/tools'); from sign_fonts import font as lettering; R = random.Random(7)
 for o in list(bpy.data.objects): bpy.data.objects.remove(o)
 mix = lambda a, b, t: tuple(x + (y - x) * t for x, y in zip(a, b))
 # ------------------------------------------------------------ materials. Colour comes from the points of the model
@@ -74,8 +74,8 @@ class Part:
         for i in range(k):
             for j in range(seg): a = i * (seg + 1) + j; fs.append((a, a + seg + 1, a + seg + 2, a + 1))
         return s.add(m, vs, ns, fs, col)
-    def text(s, m, body, at, size, col, right=(1, 0, 0), up=(0, 0, 1), deep=.002, font=None):
-        cu = bpy.data.curves.new('t', 'FONT'); cu.body = body; cu.size = size; cu.align_x = 'CENTER'; cu.align_y = 'CENTER'; cu.extrude = deep; cu.resolution_u = 4; ob = bpy.data.objects.new('t', cu); bpy.context.collection.objects.link(ob); me = bpy.data.meshes.new_from_object(ob.evaluated_get(bpy.context.evaluated_depsgraph_get())); bpy.data.objects.remove(ob)
+    def text(s, m, body, at, size, col, right=(1, 0, 0), up=(0, 0, 1), deep=.002, font='label'):
+        cu = bpy.data.curves.new('t', 'FONT'); cu.body = body; cu.font = lettering(font); cu.size = size; cu.align_x = 'CENTER'; cu.align_y = 'CENTER'; cu.extrude = deep; cu.resolution_u = 4; ob = bpy.data.objects.new('t', cu); bpy.context.collection.objects.link(ob); me = bpy.data.meshes.new_from_object(ob.evaluated_get(bpy.context.evaluated_depsgraph_get())); bpy.data.objects.remove(ob)
         r, u = V(right), V(up); o = r.cross(u); P = lambda v: r * v.x + u * v.y + o * v.z
         for f in me.polygons: s.add(m, [V(at) + P(me.vertices[i].co) for i in f.vertices], [P(f.normal)] * len(f.vertices), [tuple(range(len(f.vertices)))], col)
         return s
@@ -157,7 +157,7 @@ def shelf(x0, x1, y0, y1, z, t=.035): room.box('Wood', (x0, y0, z - t), (x1, y1,
 # rod rack on the back wall
 for z, d in ((.16, .30), (1.62, .10)): room.box('Wood', (-4.55, D - .02 - d, z - .05), (-2.05, D - .02, z + .02), (.27, .165, .09), .006)
 for i in range(8): x = -4.35 + i * .30; room.lathe('Rubber', [(0, .030), (.012, .034), (.024, .030), (.024, .018), (0, .018)], (.03, .03, .03), (x, D - .235, .18), seg=18)
-room.box('Wood', (-4.1, D - .06, 2.32), (-2.5, D - .025, 2.62), (.055, .19, .24), .006); room.text('Plain', 'RODS', (-3.3, D - .061, 2.465), .22, (.85, .80, .66))
+room.box('Wood', (-4.1, D - .06, 2.32), (-2.5, D - .025, 2.62), (.055, .19, .24), .006); room.text('Plain', 'RODS', (-3.3, D - .061, 2.465), .22, (.85, .80, .66), font='engraved')
 # glass case with the reels
 cx0, cx1, cy0, cy1 = -1.95, .15, 4.25, 4.95
 room.box('Wood', (cx0, cy0, 0), (cx1, cy1, .10), (.06, .045, .035), .004); 
@@ -202,7 +202,7 @@ for j in range(Q + 1):
     for i in range(N + 1): x = fx0 + .03 + (fx1 - fx0 - .06) * i / N; y = fy0 + .03 + (fy1 - fy0 - .06) * j / Q; vs.append((x, y, hh(x, y))); e = .006; ns.append((hh(x - e, y) - hh(x + e, y), hh(x, y - e) - hh(x, y + e), 2 * e))
 ice.add('Ice', vs, ns, [(j * (N + 1) + i, j * (N + 1) + i + 1, (j + 1) * (N + 1) + i + 1, (j + 1) * (N + 1) + i) for j in range(Q) for i in range(N)], (.74, .83, .88))
 for i in range(1500): x = R.uniform(fx0 + .05, fx1 - .05); y = R.uniform(fy0 + .05, fy1 - .05); s = R.uniform(.005, .013); ice.box('Ice', (-s, -s * .8, -s * .6), (s, s * .8, s * .6), mix((.70, .80, .86), (.92, .95, .97), R.random()), 0, S((x, y, hh(x, y) + s * .2)) @ Matrix.Rotation(R.random() * 6, 4, 'X') @ Matrix.Rotation(R.random() * 6, 4, 'Z'))
-ice.done(); room.box('Wood', (W - .06, 1.75, 2.50), (W - .025, 3.45, 2.80), (.055, .19, .24), .006); room.text('Plain', 'WE BUY FISH', (W - .061, 2.6, 2.645), .19, (.85, .80, .66), (0, -1, 0))
+ice.done(); room.box('Wood', (W - .06, 1.75, 2.50), (W - .025, 3.45, 2.80), (.055, .19, .24), .006); room.text('Plain', 'We Buy Fish', (W - .061, 2.6, 2.645), .26, (.85, .80, .66), (0, -1, 0), font='script')
 # a hanging scale over the fish
 room.cyl('Steel', (4.0, 1.55, 2.95), (4.0, 1.55, 2.2), .004, (.6, .6, .6), 6); room.cyl('Gloss', (4.0, 1.50, 2.02), (4.0, 1.60, 2.02), .15, (.60, .06, .04), 40, b=.012); room.cyl('Plain', (4.0, 1.494, 2.02), (4.0, 1.50, 2.02), .125, (.82, .80, .72), 40)
 for i in range(24): a = math.pi * 2 * i / 24; room.box('Plain', (-.002, -.001, .098 if i % 3 else .085), (.002, .001, .118), (.05, .05, .05), 0, S((4.0, 1.4935, 2.02)) @ Matrix.Rotation(a, 4, 'Y'))
@@ -214,7 +214,7 @@ for x in (bx0 + .04, W - .10):
     for y in (by0 + .05, (by0 + by1) / 2, by1 - .05): room.cyl('Brushed', (x, y, 0), (x, y, .86), .02, (.60, .61, .61), 14)
 room.box('Brushed', (bx0 + .03, by0 + .04, .26), (W - .06, by1 - .04, .28), (.55, .56, .56), .003)
 for i, c in enumerate(((.70, .69, .65), (.10, .22, .34), (.70, .69, .65))): room.cyl('Plain', (W - .40, 4.75 + i * .75, .28), (W - .40, 4.75 + i * .75, .62), .14, c, 28, .165, .008)
-room.box('Wood', (W - .06, 4.95, 1.98), (W - .025, 6.15, 2.28), (.055, .19, .24), .006); room.text('Plain', 'BAIT', (W - .061, 5.55, 2.125), .20, (.85, .80, .66), (0, -1, 0))
+room.box('Wood', (W - .06, 4.95, 1.98), (W - .025, 6.15, 2.28), (.055, .19, .24), .006); room.text('Plain', 'BAIT', (W - .061, 5.55, 2.125), .21, (.85, .80, .66), (0, -1, 0), font='marker')
 # fish finder stand, between the case and the opening
 room.box('Wood', (.02, D - .50, 0), (.60, D - .03, .96), (.30, .19, .105), .012); room.box('Wood', (-.01, D - .53, .96), (.63, D - .02, 1.0), (.38, .25, .14), .006); room.box('Wood', (.05, D - .515, .06), (.57, D - .50, .92), (.055, .19, .24), .006)
 # things on the walls and the beams: buoys, a net, a life ring, an oar pair, lobster traps, coils of rope
@@ -306,7 +306,7 @@ for i in range(9): s = Part(f'Bait_1_Swim{i}', (R.uniform(-.09, .09), R.uniform(
 T2 = tank('Bait_2', 5.68, .56, .34, .32); T2.done()
 for i in range(12): s = Part(f'Bait_2_Swim{i}', (R.uniform(-.10, .10), R.uniform(-.2, .2), R.uniform(.06, .24)), bpy.data.objects['Bait_2']); fry(s, Matrix.Identity(4), R.uniform(.085, .115)); s.done()
 B3 = Part('Bait_3', (4.55, 6.32, .90)); B3.lathe('Plain', [(0, 0), (0, .118), (.004, .122), (.25, .140), (.255, .147), (.268, .147), (.268, .136), (.03, .113), (.03, 0)], (.76, .75, .70), seg=48); B3.lathe('Plain', [(.075, .1282), (.076, .1290), (.200, .1375), (.201, .1368)], (.045, .16, .30), seg=48)
-B3.text('Plain', 'CHUM', (-.1395, 0, .14), .062, (.85, .82, .70), (0, -1, 0), (.062, 0, .998), .006); B3.lathe('Gloss', [(.215, .134), (.222, .10), (.226, 0)], (.20, .06, .045), seg=32)
+B3.text('Plain', 'CHUM', (-.1395, 0, .14), .062, (.85, .82, .70), (0, -1, 0), (.062, 0, .998), .002, font='marker'); B3.lathe('Gloss', [(.215, .134), (.222, .10), (.226, 0)], (.20, .06, .045), seg=32)
 for i in range(16): a = R.random() * 6.28; r = R.uniform(0, .07); fry(B3, S((math.cos(a) * r, math.sin(a) * r, .235 + i * .003)) @ RX(R.random() * 6.28, 4, 'Z') @ RX(R.uniform(-.35, .35), 4, 'Y') @ RX(1.2, 4, 'X'), R.uniform(.08, .11))
 B3.tube('Steel', [(0, math.cos(a) * .147, .245 - math.sin(a) * .13) for a in np.linspace(0, math.pi, 24)], .0025, (.7, .7, .7), 8); B3.done()
 def cooler(i, x, y, z, w, d, h, body, lid):

@@ -2,9 +2,10 @@
 Run:  Blender --background --factory-startup --python tools/make_skiff.py
 Blender axes: +Y = bow, +Z = up. Metres, z=0 is the bottom of the keel. Its outline is the motorboat's, S times as big, because the water, the spray and the trail use that outline (src/boat.js).
 """
-import bpy, bmesh, math, os, random
+import bpy, bmesh, math, os, random, sys
 from mathutils import Vector
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__))); S = .72; AFT, FORE = -2.8 * S, 3.2 * S; R = random.Random(3)
+sys.path.insert(0, ROOT + '/tools'); from sign_fonts import font
 for o in list(bpy.data.objects): bpy.data.objects.remove(o)
 rad = math.radians; clamp = lambda v, a=0., b=1.: min(b, max(a, v)); V3 = Vector
 def mat(name, col, rough, metal=0., coat=0.):
@@ -36,8 +37,8 @@ def tube(pts, r, m, res=3, cyc=False):
     ob = bpy.data.objects.new('t', cu); bpy.context.collection.objects.link(ob); bpy.context.view_layer.update(); return fin(bake(ob), m, 60)
 def cyl(a, b, r, m, r2=None, n=20):
     a, b = V3(a), V3(b); d = b - a; bpy.ops.mesh.primitive_cone_add(vertices=n, radius1=r, radius2=r if r2 is None else r2, depth=d.length); ob = bpy.context.object; ob.rotation_mode = 'QUATERNION'; ob.rotation_quaternion = d.to_track_quat('Z', 'Y'); ob.location = (a + b) / 2; bpy.context.view_layer.update(); return fin(bake(ob), m)
-def text(s, at, size, m, right, up):
-    cu = bpy.data.curves.new('x', 'FONT'); cu.body = s; cu.size = size; cu.align_x = 'CENTER'; cu.align_y = 'CENTER'; cu.extrude = .0006; cu.resolution_u = 3; ob = bpy.data.objects.new('x', cu); bpy.context.collection.objects.link(ob); bpy.context.view_layer.update(); o = bake(ob); right, up = V3(right).normalized(), V3(up).normalized(); n = right.cross(up)
+def text(s, at, size, m, right, up, kind='number'):
+    cu = bpy.data.curves.new('x', 'FONT'); cu.body = s; cu.font = font(kind); cu.size = size; cu.align_x = 'CENTER'; cu.align_y = 'CENTER'; cu.extrude = .0006; cu.resolution_u = 3; ob = bpy.data.objects.new('x', cu); bpy.context.collection.objects.link(ob); bpy.context.view_layer.update(); o = bake(ob); right, up = V3(right).normalized(), V3(up).normalized(); n = right.cross(up)
     for v in o.data.vertices: v.co = V3(at) + right * v.co.x + up * v.co.y + n * v.co.z
     return fin(o, m)
 def join(parts, name):
@@ -93,7 +94,7 @@ for y in (-1.72, -1.42, -1.12, -.82, -.52, -.22, .08, .38, .68, .98):    # ribs 
 FL = .155                                                                     # plywood floor between the benches, worn grey
 for k in range(5): x = (k - 2) * .165; g = R.uniform(-.02, .02); P.append(box((x, -.28, FL - .008), (.160, 2.34, .016), 'wood', .003))
 for y0, d, z in ((-1.52, .32, .43), (.02 - .12, .24, .43), (1.22, .42, .46)):   # benches: folded sheet with a board on top
-    w0 = inside(y0, z) - .004; P += [box((0, y0, z - .012), (w0 * 2, d, .022), 'inner', .004), box((0, y0, z + .008), (w0 * 2 - .10, d - .05, .018), 'wood', .004)]
+    w0 = min(inside(y0 - d / 2, z), inside(y0 + d / 2, z)) - .004; P += [box((0, y0, z - .012), (w0 * 2, d, .022), 'inner', .004), box((0, y0, z + .008), (w0 * 2 - .10, d - .05, .018), 'wood', .004)]
     for e in (-1, 1): yb = y0 + e * (d / 2 - .006); lo = max(FL - .01, sec(yb)[2] + .02); hs = [lo + (z - .02 - lo) * q / 6 for q in range(7)]; ws = [max(.005, inside(yb, h) - .012) for h in hs]; P.append(mesh('front', [(-a, yb, h) for a, h in zip(ws, hs)] + [(a, yb, h) for a, h in zip(ws, hs)] + [(-a, yb - e * .005, h) for a, h in zip(ws, hs)] + [(a, yb - e * .005, h) for a, h in zip(ws, hs)], [q for j in range(6) for q in ((j, j + 7, j + 8, j + 1)[::e], (j + 14, j + 15, j + 22, j + 21)[::e])], 'inner', 30, True))
 P.append(box((0, AFT + .035, .44), (.46, .05, .22), 'wood', .006)); P += [box((sg * (sec(AFT + .1)[0] - .09), AFT + .10, sec(AFT)[1] - .004), (.17, .17, .010), 'alu', .003, (0, 0, sg * .1)) for sg in (-1, 1)]
 P.append(box((0, FORE - .36, sec(FORE - .36)[1] - .012), (sec(FORE - .40)[0] * 1.55, .30, .012), 'alu', .003, top=(.98, 1)))      # bow plate with a cleat and a handle
@@ -127,7 +128,7 @@ O += [cyl((0, ay + .13, -.14), (0, ay - .15, -.14), .046, 'black', .034, 24), cy
 O += [box((sg * .10, AFT - .035, .50), (.030, .11, .24), 'steel', .006) for sg in (-1, 1)] + [cyl((sg * .10, AFT + .02, .50), (sg * .10, AFT + .10, .50), .010, 'steel') for sg in (-1, 1)] + [box((sg * .10, AFT + .105, .50), (.012, .010, .075), 'steel', .003) for sg in (-1, 1)] + [cyl((-.13, AFT - .05, .57), (.13, AFT - .05, .57), .013, 'steel')]
 O += [tube([(.02, ay + .20, .665), (.035, AFT + .12, .70), (.05, AFT + .34, .725)], .017, 'black'), cyl((.05, AFT + .32, .724), (.066, AFT + .50, .742), .021, 'rubber', .019, 24)] + [cyl((.0505 + .0145 * i / 9, AFT + .335 + .016 * i, .7255 + .0016 * i), (.0512 + .0145 * i / 9, AFT + .342 + .016 * i, .7262 + .0016 * i), .0228, 'rubber', n=20) for i in range(9)]
 O += [box((0, ay + .215, .80), (.11, .016, .045), 'rubber', .004), box((0, ay + .235, .80), (.085, .014, .022), 'red', .005)]      # pull cord handle
-for sg in (-1, 1): O += [text('25', (sg * .1445, ay - .09, .80), .085, 'white', (0, sg, 0), (0, 0, 1)), box((sg * .1425, ay - .02, .725), (.003, .36, .020), 'red', .001), text('KEY WEST', (sg * .1448, ay + .07, .80), .036, 'white', (0, sg, 0), (0, 0, 1))]
+for sg in (-1, 1): O += [text('25', (sg * .1445, ay - .09, .80), .085, 'white', (0, sg, 0), (0, 0, 1), 'sport'), box((sg * .1425, ay - .02, .725), (.003, .36, .020), 'red', .001), text('KEY WEST', (sg * .1448, ay + .07, .80), .034, 'white', (0, sg, 0), (0, 0, 1), 'label')]
 motor = join(O, 'Outboard'); pivot(motor, PV)
 v, f = [], []; py = ay - .175                                                    # three-bladed propeller
 for b in range(3):

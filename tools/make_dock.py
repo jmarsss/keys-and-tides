@@ -4,9 +4,10 @@ Modelled from photos of old docks in the Keys and Everglades: round pilings tall
 x = metres out from the beach, y = across, z = up from the water. The same sizes stand in DOCK in src/shore.js.
 UV: 100+ = a place on the wood sheet (2 m wide and tall), 0 = no picture. Vertex color = color, or on wood a third of the tint (the file can't hold more than 1); alpha = how shiny (metal).
 """
-import bpy, math, os, random
+import bpy, math, os, random, sys
 from mathutils import Vector, noise
 ROOT = globals().get('ROOT') or os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+sys.path.insert(0, ROOT + '/tools'); from sign_fonts import font
 LEN, T0, WID, TW, DECK, TH = 18., 14., 1.9, 7.4, 1.15, .038
 seabed = lambda x: -.12 * max(0, x - 4) + .1 if x < 14 else -1.1 - .08 * (x - 14)
 R = random.Random(12); V = Vector; mix = lambda a, b, t: tuple(p + (q - p) * t for p, q in zip(a, b)); Z = V((0, 0, 1)); W = 100.
@@ -156,11 +157,11 @@ for y in (py - .7, py + .7): b.plank((px, y, DECK), (px, y, DECK + 2.32), (1, 0,
 b.plank((px, py - .95, DECK + 2.40), (px, py + .95, DECK + 2.40), Z, .10, .15, P4); b.plank((px, py - .8, DECK + 2.63), (px, py + .8, DECK + 2.63), Z, .035, .30, (.16, .62, .78))
 b.tube([(px, py, DECK + 2.32), (px, py, DECK + 2.10)], .006, METAL, 5); b.tube([(px - .035, py, DECK + 1.97), (px + .035, py, DECK + 1.97)], .14, (.70, .68, .60, .25), 20, True); b.tube([(px - .04, py, DECK + 1.97), (px + .04, py, DECK + 1.97)], .012, METAL, 8, True); b.tube([(px, py, DECK + 1.84), (px, py + .01, DECK + 1.66), (px, py + .03, DECK + 1.59), (px, py + .065, DECK + 1.58), (px, py + .08, DECK + 1.63)], .008, METAL, 6)
 for g in (-1, 1): slab((px + g * .036 - .002, py - .004, DECK + 1.965), (px + g * .036 + .002, py + .004, DECK + 2.08), (.5, .03, .02))
-def words(text, at, size, col, right, up, deep=.004):
-    cu = bpy.data.curves.new('t', 'FONT'); cu.body = text; cu.size = size; cu.align_x = 'CENTER'; cu.align_y = 'CENTER'; cu.extrude = deep; cu.resolution_u = 2; ob = bpy.data.objects.new('t', cu); bpy.context.scene.collection.objects.link(ob); me = bpy.data.meshes.new_from_object(ob.evaluated_get(bpy.context.evaluated_depsgraph_get())); bpy.data.objects.remove(ob); right, up = V(right), V(up); out = right.cross(up); P = lambda v: right * v.x + up * v.y + out * v.z
+def words(text, at, size, col, right, up, deep=.004, kind='brush'):
+    cu = bpy.data.curves.new('t', 'FONT'); cu.body = text; cu.font = font(kind); cu.size = size; cu.align_x = 'CENTER'; cu.align_y = 'CENTER'; cu.extrude = deep; cu.resolution_u = 2; ob = bpy.data.objects.new('t', cu); bpy.context.scene.collection.objects.link(ob); me = bpy.data.meshes.new_from_object(ob.evaluated_get(bpy.context.evaluated_depsgraph_get())); bpy.data.objects.remove(ob); right, up = V(right), V(up); out = right.cross(up); P = lambda v: right * v.x + up * v.y + out * v.z
     for f in me.polygons:
         if f.normal.z > .5: b.f.append(tuple(b.vert(V(at) + P(me.vertices[i].co), P(f.normal), col, (W + me.vertices[i].co.x / 2, .55 + me.vertices[i].co.y / 2)) for i in f.vertices))
-for g in (1, -1): words('WEIGH IN', (px + g * .0185, py, DECK + 2.625), .25, (2.7, 2.6, 2.2), (0, g, 0), (0, 0, 1))
+for g in (1, -1): words('Weigh In', (px + g * .0185, py, DECK + 2.635), .40, (2.7, 2.6, 2.2), (0, g, 0), (0, 0, 1))
 def trap(x, y, z, turn):                                                        # spiny lobster trap made of slats
     c, s = math.cos(turn), math.sin(turn); P = lambda p, q, h: (x + p * c - q * s, y + p * s + q * c, z + h)
     def slat(a, d, up, w, t): b.plank(P(*a), P(*d), up, w, t, tuple(v * R.uniform(.8, 1.05) for v in (.80, .72, .60)), .003)
@@ -180,4 +181,4 @@ if bpy.app.background:
         if o not in (ob, small): bpy.data.objects.remove(o)
     bpy.ops.wm.save_as_mainfile(filepath=ROOT + '/assets/dock.blend')
     bpy.ops.export_scene.gltf(filepath=ROOT + '/assets/dock.glb', export_format='GLB', export_yup=True, export_vertex_color='ACTIVE', export_all_vertex_colors=False, export_materials='EXPORT', export_image_format='NONE', export_normals=True, export_texcoords=True)
-    import sys; sys.path.insert(0, ROOT + '/tools'); from shrink_glb import shrink; shrink(ROOT + '/assets/dock.glb')
+    from shrink_glb import shrink; shrink(ROOT + '/assets/dock.glb')

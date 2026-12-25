@@ -2,6 +2,12 @@
 // Every change to the game gets listed here, small ones too: add a new version on top for each update. American dates.
 // list: plain lines, or groups written as ['Heading', 'line', 'line'].
 export const CHANGES = [
+  { v: '3.6', title: 'New lettering on every sign', when: 'Dec 25, 2026', on: 'Mac', list: [
+    ['Signs outside', 'Weigh In on the dock is now flowing sign painter lettering, and bigger', 'Bait & Tackle has old-fashioned outlined letters, We Buy Fish looks painted with a brush, and Ice is in bold block letters'],
+    ['In the shop', 'Rods has carved-looking capitals, We Buy Fish is handwritten, and Bait and the chum bucket look painted with a brush', 'The small labels on the fishing line and coolers have a clean, narrow font', 'The letters on the chum bucket stick out less'],
+    ['Small boat', 'New lettering for the boat number on the sides and the 25 and Key West on the motor', 'Fixed: the corners of the front bench poked through the sides and covered the boat number'],
+    ['Files', 'All the lettering is chosen in one new file, tools/sign_fonts.py, with fonts for both Mac and Windows'],
+  ] },
   { v: '3.5', title: 'A new dock', when: 'Dec 24, 2026', on: 'Mac', list: [
     ['Dock', 'The dock is rebuilt from photos of real old docks in Florida', 'It is about half as long: 18 meters instead of 34, and the wide part at the end is a little smaller. The water there is still deep enough for both boats', 'Round pilings with sawn tops stand taller than the walkway, a little crooked, with double beams bolted to them', 'Every board is a bit different: crooked ends, gaps, and now and then a newer, yellower one', 'Raised and rusty nails, bolts, and barnacles at the waterline, drawn only when you are close', 'New bench, fish cleaning table with a knife, lobster traps, lamp post, ladder, ropes, cleats, tires and weigh station'],
     ['Wood', 'New wood: silver gray with raised grain, long cracks, knots and a green film along the edges. Cut ends show the rings', 'The wood is dark and green where the waves reach it, and gets darker and shiny in the rain'],
